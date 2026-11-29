@@ -1,0 +1,17 @@
+[package]
+name = "agentbell-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+agentbell-dashboard = { path = "../../../crates/dashboard" }
+agentbell-persistence = { path = "../../../crates/persistence" }
+
+[lints.rust]
+unsafe_code = "forbid"

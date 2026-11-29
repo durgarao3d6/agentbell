@@ -1,0 +1,8 @@
+{
+  "identifier": "main-local",
+  "description": "Local main window only; no plugin or core permissions granted.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}
