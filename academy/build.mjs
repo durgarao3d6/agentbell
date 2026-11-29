@@ -9,7 +9,7 @@ async function walk(dir) {
   const entries = await readdir(dir,{withFileTypes:true});
   return (await Promise.all(entries.map(e=>e.isDirectory()?walk(join(dir,e.name)):join(dir,e.name)))).flat();
 }
-const files = (await walk(fileURLToPath(root))).filter(p=>p.endsWith('.md'));
+const files = (await walk(fileURLToPath(root))).filter(p=>p.endsWith('.md') && (relative(fileURLToPath(root),p).startsWith('code'+(process.platform==='win32'?'\\':'/')) || relative(fileURLToPath(root),p).startsWith('learning'+(process.platform==='win32'?'\\':'/'))));
 const chapters=[];
 for(const file of files.sort()){
   const id=relative(fileURLToPath(root),file).replaceAll('\\','/');
