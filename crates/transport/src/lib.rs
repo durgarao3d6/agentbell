@@ -27,6 +27,8 @@ pub fn write_frame(writer: &mut impl Write, frame: &[u8]) -> io::Result<()> {
     writer.write_all(frame)
 }
 
+pub mod connection;
+
 #[cfg(windows)]
 pub mod windows;
 

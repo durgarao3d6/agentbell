@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 
 [dependencies]
+agentbell-application = { path = "../application" }
+agentbell-persistence = { path = "../persistence" }
+agentbell-domain = { path = "../domain" }
 agentbell-protocol = { path = "../protocol" }
 
 [target.'cfg(windows)'.dependencies]
