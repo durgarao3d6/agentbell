@@ -1,0 +1,12 @@
+[package]
+name = "agentbell-ingestion"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agentbell-domain = { path = "../domain" }
+agentbell-adapters = { path = "../adapters" }
+
+[lints.rust]
+unsafe_code = "forbid"
