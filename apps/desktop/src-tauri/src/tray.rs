@@ -4,8 +4,9 @@ use tauri::{App, Manager, menu::{Menu, MenuItem}, tray::TrayIconBuilder};
 pub fn install(app: &mut App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Open Workspace", true, None::<&str>)?;
     let hide = MenuItem::with_id(app, "hide", "Hide Workspace", true, None::<&str>)?;
+    let glance = MenuItem::with_id(app, "glance", "Show Glance", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit AgentBell", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &hide, &glance, &quit])?;
     let mut builder = TrayIconBuilder::with_id("agentbell")
         .tooltip("AgentBell — local session history")
         .menu(&menu)
@@ -22,6 +23,7 @@ pub fn install(app: &mut App) -> tauri::Result<()> {
                     let _ = window.hide();
                 }
             }
+            "glance" => { let _ = crate::glance::show(app); }
             "quit" => app.exit(0),
             _ => {}
         });

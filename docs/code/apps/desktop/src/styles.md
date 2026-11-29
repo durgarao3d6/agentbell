@@ -12,3 +12,6 @@ https://developer.mozilla.org/en-US/docs/Web/CSS (CSS); https://www.w3.org/TR/WC
 
 ## Pulse styling
 The modal uses existing surface tokens, bounded height and scrollable results, a restrained backdrop and forced-colors border. No additional animation or remote assets are introduced.
+
+## Glance
+Compact summary styling reuses existing theme tokens and native window chrome.

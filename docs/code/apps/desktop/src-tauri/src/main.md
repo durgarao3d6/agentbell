@@ -12,3 +12,6 @@ https://v2.tauri.app/ (architecture); https://learn.microsoft.com/en-us/microsof
 
 ## Tray setup
 The setup callback installs the native tray before the event loop begins. Failure propagates instead of silently starting without the expected controls.
+
+## Glance command scope
+The main snapshot command checks the invoking window label. A shared private snapshot reader supports the summary-only Glance command.

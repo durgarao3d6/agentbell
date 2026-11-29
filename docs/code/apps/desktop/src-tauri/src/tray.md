@@ -20,3 +20,6 @@ Explain why hide differs from close. Design an opt-in close-to-tray setting with
 
 ## References
 https://v2.tauri.app/learn/system-tray/ (not independently verified).
+
+## Glance action
+The tray explicitly opens the optional summary window; it is not launched automatically.
