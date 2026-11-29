@@ -12,5 +12,10 @@ agentbell-protocol = { path = "../protocol" }
 
 tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"] }
 
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.2"
+zeroize = "1"
+
 [lints.rust]
 unsafe_code = "forbid"
