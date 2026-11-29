@@ -2,7 +2,7 @@
 
 ## Goal and prerequisites
 
-Pure state machine converting old session plus event into a new frozen session, without mutating input Map. Begin with the [learning path](../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
+Pure state machine converting old session plus event into a new frozen session, without mutating input Map. Begin with the [learning path](../../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
 
 ## Inputs, outputs and algorithm
 

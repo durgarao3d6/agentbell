@@ -2,7 +2,7 @@
 
 ## Goal and prerequisites
 
-Validates already-decoded unknown metadata into an immutable canonical event. Begin with the [learning path](../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
+Validates already-decoded unknown metadata into an immutable canonical event. Begin with the [learning path](../../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
 
 ## Inputs, outputs and algorithm
 

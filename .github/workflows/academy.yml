@@ -2,7 +2,6 @@ name: Academy
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'academy/**', '.github/workflows/academy.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: academy
       - run: npm run build
         working-directory: academy

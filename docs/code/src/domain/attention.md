@@ -2,7 +2,7 @@
 
 ## Goal and prerequisites
 
-Calculates the actionable read model: waiting, then error, then ready; tie-break by time and ID. Begin with the [learning path](../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
+Calculates the actionable read model: waiting, then error, then ready; tie-break by time and ID. Begin with the [learning path](../../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
 
 ## Inputs, outputs and algorithm
 

@@ -1,17 +1,20 @@
-# Foundation architecture
+# AgentBell architecture
 
+```text
+Untrusted agent metadata
+  → bounded transport and mutual authentication (tested primitives)
+  → adapter and application ingestion
+  → local SQLite event journal
+  → session reduction and dashboard snapshot
+  → Tauri Workspace, Pulse and Glance
 ```
-Future agent adapter (untrusted metadata)
-   -> parseAgentEvent: validate / normalize
-   -> reduceSession: pure state transition
-   -> buildAttentionQueue: bounded display projection
-   -> future tray / dashboard / voice
-```
 
-**Current code is a foundation, not a working desktop agent monitor.** It has no live adapter, authenticated transport, persistence or Mithi runtime. This separation prevents unsupported agent status claims.
+Production Windows ingress and live Codex and Antigravity hook installation are pending. The Windows pipe integration test covers the existing transport round trip. The desktop shell reads local snapshots, and the JavaScript prototype has a separate synthetic demo.
 
-Canonical events allow only agent, source, session ID, event ID, type, UTC time and optional project display label. **Turn finished** means a response stopped, not code succeeded.
+Canonical events carry agent and source identity, session and delivery identifiers, event type, sequencing data and an optional project display label. Adapters discard raw prompt and tool data. The transport uses bounded frames and directional authentication, and SQLite deduplicates retried deliveries. An observed stop describes the agent turn. Task success requires separate evidence.
 
-Known limits: in-memory Map is not durable; event dedupe uses last ID and timestamp only; same-time event ordering and cross-vendor session-ID namespace need production rules. Future raw byte caps must happen before JSON decoding.
+The desktop uses snapshot reads for presentation. Notification policy tests cover opt-in behavior and deduplication. Durable event-driven delivery, native notification acceptance, and polling performance measurement are open work. The model-security crate verifies artifacts but voice also requires a trusted model release and an isolated worker.
 
-Read [ADR-0001](adr/0001-foundation.md) and [threat model](security/threat-model.md).
+Academy is a separate React/Vite build that publishes sanitized learning chapters. The desktop does not depend on the site.
+
+See [the foundation ADR](adr/0001-foundation.md), [threat model](security/threat-model.md), and [Windows runtime acceptance plan](testing/manual-acceptance.md).

@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 agentbell-domain = { path = "../domain" }
 agentbell-adapters = { path = "../adapters" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -2,7 +2,7 @@
 
 ## Goal and prerequisites
 
-Declares ES modules, Node 24 and scripts for tests, syntax checks and synthetic demo. Begin with the [learning path](../../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
+Declares ES modules, Node 24 and scripts for tests, syntax checks and synthetic demo. Begin with the [learning path](../learning-path.md). You need only basic JS functions and objects; see the actual source imports for dependencies.
 
 ## Inputs, outputs and algorithm
 

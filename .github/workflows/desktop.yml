@@ -13,9 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install --ignore-scripts
+      - run: npm ci --ignore-scripts
         working-directory: apps/desktop
       - run: npm run build
         working-directory: apps/desktop
-      - run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
-      - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - run: cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
