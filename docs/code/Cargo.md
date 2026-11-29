@@ -1,3 +1,3 @@
 # Cargo workspace
 
-Cargo groups domain, adapters, ingestion and persistence crates. Domain owns business rules; adapters normalize vendor JSON; ingestion is the in-memory reference; persistence provides the durable journal. Dependencies point toward domain. Run cargo test --workspace and cargo clippy --workspace --all-targets -- -D warnings. Recreate the manifest and explain why domain must not depend on SQLite.
+Domain owns business rules; adapters normalize JSON; ingestion is an in-memory reference; persistence stores durable events; protocol authenticates bounded frames. Dependencies point toward the domain where needed. Protocol is independent of storage. Run cargo test --workspace and cargo clippy --workspace --all-targets -- -D warnings.
