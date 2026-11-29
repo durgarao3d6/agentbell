@@ -9,3 +9,6 @@ Compare plain CSS, CSS modules, utility frameworks and native XAML styles. Token
 Rebuild the layout with grid and flex separately; consolidate overrides without changing appearance. Use browser computed styles, contrast tools and performance profiler. Test 200% scaling, narrow width, dark mode, reduced motion and forced colors. Explain specificity versus source order and why decorative pseudo-elements use pointer-events:none. Visual regression and Windows review remain pending.
 ## Suggested references (unchecked)
 https://developer.mozilla.org/en-US/docs/Web/CSS (CSS); https://www.w3.org/TR/WCAG22/ (accessibility); https://www.w3.org/TR/css-grid-1/ (layout); Josef Müller-Brockmann, Grid Systems in Graphic Design (visual hierarchy).
+
+## Pulse styling
+The modal uses existing surface tokens, bounded height and scrollable results, a restrained backdrop and forced-colors border. No additional animation or remote assets are introduced.

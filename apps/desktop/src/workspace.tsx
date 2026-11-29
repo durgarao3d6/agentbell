@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Pulse } from './pulse';
 import { loadSnapshot, sessionKey, statusLabel, type Snapshot } from './sessions';
 
 export function Workspace() {
@@ -7,6 +8,8 @@ export function Workspace() {
   const [selected,setSelected] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(false);
+  const [pulseOpen,setPulseOpen] = useState(false);
+  const pulseButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const search = useRef<HTMLInputElement>(null);
 
@@ -29,8 +32,11 @@ export function Workspace() {
     }
     document.addEventListener('visibilitychange', onVisibility);
     function shortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault(); setPulseOpen(true); return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
-        event.preventDefault(); search.current?.focus();
+        if (!document.querySelector('dialog[open]')) { event.preventDefault(); search.current?.focus(); }
       }
     }
     window.addEventListener('keydown',shortcut);
@@ -49,7 +55,7 @@ export function Workspace() {
   return <main className="workspace">
     <header className="toolbar">
       <h1><span className="brand-mark" aria-hidden="true">A</span> AgentBell<span> / Workspace</span></h1>
-      <button onClick={() => void refresh()} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
+      <div className="toolbar-actions"><button ref={pulseButton} onClick={()=>setPulseOpen(true)}>Pulse <kbd>Ctrl K</kbd></button><button onClick={() => void refresh()} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button></div>
     </header>
     <div className="connection" role="status">
       {error ? 'Snapshot unavailable. Previously loaded observations may be stale.' :
@@ -80,6 +86,7 @@ export function Workspace() {
           <p className="empty">Select a recorded session to inspect its latest signal.</p>}
       </section>
     </div>
+    {pulseOpen && <Pulse sessions={sessions} stale={error} available={snapshot !== null} onClose={()=>{setPulseOpen(false); pulseButton.current?.focus();}} onSelect={key=>{setQuery(''); setSelected(key); setPulseOpen(false); pulseButton.current?.focus();}} />}
     <footer>Local session history · Refreshes every 5s while visible <span>Voice disabled</span></footer>
   </main>;
 }
