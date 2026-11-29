@@ -1,5 +1,13 @@
-# Workspace
-React state tracks snapshot, search, selection and errors. A ref prevents concurrent refresh. Derived filtered rows avoid duplicated state. Native buttons provide keyboard focus and activation; Ctrl+F focuses search. Refresh failure retains old observations with a stale warning. No fake data. Rebuild the toolbar, list and inspector separately, then connect state. Test empty, failed, filtered and populated states once the native command exists. No Tauri shell, Pulse, Glance or live connection yet.
-
-## Summary panels
-Derive counts from the snapshot, never from the search filter. Unknown data renders a dash, not zero. Last-signal counts do not imply current activity. Recreate the three panels and test null, empty and populated snapshots.
+# Reactive UI, state and interaction design
+## Foundations and history
+Graphical interfaces evolved from early interactive systems such as Sketchpad to desktop widgets and web applications. React, publicly released in 2013, popularized declarative component rendering. Learn DOM, JSX, closures, promises, state, effects, refs and accessible HTML.
+## Mental model and alternatives
+Render is a function of state; effects synchronize external systems. Compare imperative DOM updates, React reconciliation, Vue reactivity and native WinUI bindings. Derived values should not become redundant state. Master/detail interfaces support browsing without losing context.
+## Walkthrough
+Workspace holds snapshot, query, selected key, busy and error in state. pending ref guards overlapping refreshes without triggering render; search ref points to input. refresh returns if pending, marks busy, clears error, awaits loadSnapshot, stores success or sets error, and clears pending/busy in finally. Failure retains previous data. useEffect requests initial refresh and installs Ctrl/Cmd+F focus shortcut, removing listener on cleanup. sessions defaults to empty; filtered searches agent, source, ID and status label case-insensitively; current resolves selected key or first filtered item. Summary counts derive from all sessions, showing dashes before snapshot. JSX renders toolbar, status region, summary, search, list buttons with aria-pressed, inspector and footer. React keys use composite identity. Empty messages distinguish loading, error and search.
+## Production considerations
+No polling or fabricated production data. Stale snapshots are warned about but counts remain visible. Selection fallback is derived, not persisted to selected state. No cancellation on unmount, runtime schema validation or dedicated interaction tests. Native buttons provide Tab/Enter behavior, not custom arrow-key list navigation. Test contrast, screen readers and scaling; do not rely on color alone.
+## Exercises and debugging
+Rebuild a book catalog with master/detail and search. Simulate delayed success, rejection, rapid refresh and filtering selected item. Inspect state with React DevTools. Explain state versus ref, effect cleanup, derived counts and why unknown is not zero.
+## Suggested references (unchecked)
+https://react.dev/learn (reactivity); https://www.w3.org/WAI/ARIA/apg/ (accessibility patterns); Norman, The Design of Everyday Things (interaction); Nielsen, Usability Engineering (evaluation).
