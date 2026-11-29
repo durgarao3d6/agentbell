@@ -1,0 +1,3 @@
+# Model incident response
+
+If a model or runtime is suspected compromised, disable voice and stop the worker. Preserve only necessary redacted diagnostic evidence; do not execute or inspect suspicious artifacts using the production runtime. Revoke affected manifest versions through an authenticated release mechanism once implemented. Notify users of affected versions and remediation. If credential access is suspected, rotate credentials from a trusted device and follow organizational incident response. Restore voice only after a reviewed replacement and all acceptance gates pass. Offline clients require a trusted application update or local disable action; do not promise instant remote revocation.

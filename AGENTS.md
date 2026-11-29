@@ -12,3 +12,11 @@
 ## Initial development workflow
 
 The owner authorizes direct commits to `main` during initial development. Do not create pull requests unless requested. Keep commits small and coherent; preserve existing changes, never force-push, and verify CI before building dependent features. Report failed or pending checks explicitly. Update matching learning guides and tests in the same commit as implementation.
+
+## Model supply-chain security
+
+- Treat models and inference runtimes as untrusted artifacts. No arbitrary imports, remote code, custom operators or executable model templates in the initial release.
+- Require a reviewed immutable upstream revision, authenticated release manifest, verified artifact digest and bounded format validation before loading a model.
+- Keep inference in a restricted worker with no network or developer credential access. Resource limits alone are not sandboxing.
+- Fail closed: disable voice if integrity or isolation cannot be established; ordinary notifications must remain available.
+- Never claim a model is safe solely because a scanner or checksum passes. Follow docs/security/model-supply-chain.md and its acceptance gates.
