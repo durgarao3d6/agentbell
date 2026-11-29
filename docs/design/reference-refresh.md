@@ -1,2 +1,4 @@
 # Workspace visual refinement
 User supplied a financial dashboard reference on 2026-11-29. Adopt its soft canvas, modular white surfaces, compact summary and consistent spacing, not its finance content, branding or gradients. Keep the existing master/detail interaction and system themes. Three summary counts describe recorded sessions and last signals only; unknown snapshots display dashes. No live claims or invented charts. Navigation remains limited to implemented functionality. The muted indigo accent and 12px panel radius are provisional until Windows review. Pulse and Glance remain unchanged in scope.
+
+User subsequently approved selective gradients and animation to preserve the reference's character. Use a single signature indigo gradient on the primary summary, subtle abstract geometry and 160ms interaction transitions. No continuous animation or invented chart data. Future panel transitions and notification motion require usability review.

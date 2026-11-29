@@ -14,3 +14,6 @@ Neutral ink and paper, subtle hairline separators, one restrained blue accent, s
 First run explains local monitoring is not connected and offers only implemented actions. Empty, loading, error and stale states are distinct. Preserve selected row across refresh where possible. Keyboard focus visible, logical tab order, screen reader labels, text plus color for status, reduced motion, 200 percent scaling and contrast testing. Avoid background polling until needed; suspend when hidden. No telemetry, remote fonts or external assets by default. No raw prompts or credentials in UI. Voice remains disabled until security gates pass.
 
 Build order: Workspace read-only snapshot, Pulse, Glance, verified agent navigation, notification preferences. Do not ship placeholder controls as functional. Test on Windows with genuine session fixtures and empty state. This specification is not evidence of an implemented UI.
+
+## Approved visual refinement
+The later user-approved reference direction supersedes the earlier blanket gradient prohibition: allow a restrained signature gradient, abstract low-contrast geometry, subtle elevation and short interaction-driven transitions. No continuous decorative motion, flashing or animation that delays interaction. Respect reduced motion and forced colors. See reference-refresh.md.
