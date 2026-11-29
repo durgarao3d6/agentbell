@@ -11,3 +11,7 @@ No polling or fabricated production data. Stale snapshots are warned about but c
 Rebuild a book catalog with master/detail and search. Simulate delayed success, rejection, rapid refresh and filtering selected item. Inspect state with React DevTools. Explain state versus ref, effect cleanup, derived counts and why unknown is not zero.
 ## Suggested references (unchecked)
 https://react.dev/learn (reactivity); https://www.w3.org/WAI/ARIA/apg/ (accessibility patterns); Norman, The Design of Everyday Things (interaction); Nielsen, Usability Engineering (evaluation).
+
+
+## Automatic refresh
+Workspace now polls the local snapshot every five seconds while the document is visible and refreshes on visibility restoration. The pending ref prevents overlapping requests. Effect cleanup removes the interval and both event listeners, including during React StrictMode effect replay. Errors remain visible until a successful refresh. This is polling stored observations, not proof of live agent connectivity. Polling trades latency for simplicity; a future Tauri event subscription can reduce repeated SQLite replay. Test hidden windows, slow requests, recovery after failure and effect cleanup. The five-second interval is provisional and has not been benchmarked.

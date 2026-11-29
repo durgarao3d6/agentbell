@@ -14,21 +14,31 @@ export function Workspace() {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    setError(false);
-    try { setSnapshot(await loadSnapshot()); }
+    try { setSnapshot(await loadSnapshot()); setError(false); }
     catch { setError(true); }
     finally { pending.current = false; setBusy(false); }
   }
 
   useEffect(() => {
     void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, 5000);
+    function onVisibility() {
+      if (document.visibilityState === 'visible') void refresh();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     function shortcut(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault(); search.current?.focus();
       }
     }
     window.addEventListener('keydown',shortcut);
-    return () => window.removeEventListener('keydown',shortcut);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('keydown',shortcut);
+    };
   }, []);
 
   const sessions = snapshot?.sessions ?? [];
@@ -70,6 +80,6 @@ export function Workspace() {
           <p className="empty">Select a recorded session to inspect its latest signal.</p>}
       </section>
     </div>
-    <footer>Local session history <span>Voice disabled</span></footer>
+    <footer>Local session history · Refreshes every 5s while visible <span>Voice disabled</span></footer>
   </main>;
 }
