@@ -28,7 +28,13 @@ impl AuthorizedConnection {
     /// Caller owns stream deadlines and peer authorization.
     pub fn serve(mut self, stream: &mut (impl Read + Write), store: &mut Store) -> io::Result<()> {
         let frame = read_frame(stream)?;
-        let reply = self.request.handle(&frame, store);
+        let response = self.respond(&frame, store)?;
+        write_frame(stream, &response)?;
+        stream.flush()
+    }
+
+    pub(crate) fn respond(&mut self, frame: &[u8], store: &mut Store) -> io::Result<Vec<u8>> {
+        let reply = self.request.handle(frame, store);
         let body: &[u8] = match reply {
             Reply::Recorded => b"recorded",
             Reply::Duplicate => b"duplicate",
@@ -36,10 +42,8 @@ impl AuthorizedConnection {
             Reply::Rejected => b"rejected",
             Reply::Unavailable => b"unavailable",
         };
-        let response = self.response.encode(1, body)
-            .map_err(|_| io::Error::other("response encoding failed"))?;
-        write_frame(stream, &response)?;
-        stream.flush()
+        self.response.encode(1, body)
+            .map_err(|_| io::Error::other("response encoding failed"))
     }
 }
 

@@ -10,7 +10,6 @@ agentbell-persistence = { path = "../persistence" }
 agentbell-domain = { path = "../domain" }
 agentbell-protocol = { path = "../protocol" }
 
-[target.'cfg(windows)'.dependencies]
 tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"] }
 
 [lints.rust]

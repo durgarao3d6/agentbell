@@ -1,0 +1,87 @@
+//! Bounded asynchronous I/O for an already authorized stream.
+//! This module does not create a listener or authenticate OS peers.
+use std::{io, time::Duration};
+use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, time::timeout};
+use crate::{checked_length, connection::AuthorizedConnection};
+use agentbell_persistence::Store;
+
+const IO_DEADLINE: Duration = Duration::from_secs(3);
+
+async fn read_request(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Vec<u8>> {
+    timeout(IO_DEADLINE, async {
+        let mut prefix = [0;4];
+        stream.read_exact(&mut prefix).await?;
+        let size = checked_length(u32::from_be_bytes(prefix) as usize)?;
+        let mut frame = vec![0;size];
+        stream.read_exact(&mut frame).await?;
+        Ok(frame)
+    }).await.map_err(|_| io::Error::new(io::ErrorKind::TimedOut,"request deadline"))?
+}
+
+async fn write_response(stream: &mut (impl AsyncWrite + Unpin), frame: &[u8]) -> io::Result<()> {
+    let size = checked_length(frame.len())?;
+    timeout(IO_DEADLINE, async {
+        stream.write_all(&(size as u32).to_be_bytes()).await?;
+        stream.write_all(frame).await?;
+        stream.flush().await
+    }).await.map_err(|_| io::Error::new(io::ErrorKind::TimedOut,"response deadline"))?
+}
+
+/// Own the stream and connection; neither can be reused after an error.
+/// The caller must authorize the peer, provision fresh keys, and bound
+/// concurrent calls. SQLite runs on a blocking worker, not the async reactor.
+/// A lost response does not imply rollback; retry using the same delivery ID.
+pub async fn serve(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    mut connection: AuthorizedConnection,
+    mut store: Store,
+) -> io::Result<Store> {
+    let request = read_request(&mut stream).await?;
+    let (store, response) = tokio::task::spawn_blocking(move || {
+        let response = connection.respond(&request, &mut store)?;
+        Ok::<_,io::Error>((store,response))
+    }).await.map_err(|_| io::Error::other("storage worker failed"))??;
+    write_response(&mut stream,&response).await?;
+    Ok(store)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::{prepare, Receipt};
+    use agentbell_domain::event::{Agent, Source};
+    use std::path::Path;
+
+    #[tokio::test]
+    async fn round_trip() {
+        let (mut client, server) = tokio::io::duplex(4096);
+        let body = br#"{"delivery_id":"e1","hook":"Stop","payload":"{\"session_id\":\"s1\",\"hook_event_name\":\"Stop\"}"}"#;
+        let (frame,pending) = prepare([1;32],[2;32],body).unwrap();
+        let connection = AuthorizedConnection::new([1;32],[2;32],Agent::Codex,Source::Cli).unwrap();
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let exchange = async {
+            write_response(&mut client,&frame).await.unwrap();
+            let reply = read_request(&mut client).await.unwrap();
+            assert_eq!(pending.verify(&reply).unwrap(),Receipt::Recorded);
+        };
+        let (result,()) = tokio::join!(serve(server,connection,store),exchange);
+        assert_eq!(result.unwrap().sessions().unwrap().len(),1);
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_prefix_and_truncation() {
+        let (mut client,mut server) = tokio::io::duplex(64);
+        client.write_all(&u32::MAX.to_be_bytes()).await.unwrap();
+        assert_eq!(read_request(&mut server).await.unwrap_err().kind(),io::ErrorKind::InvalidData);
+        let (mut client,mut server) = tokio::io::duplex(64);
+        client.write_all(&45u32.to_be_bytes()).await.unwrap();
+        drop(client);
+        assert_eq!(read_request(&mut server).await.unwrap_err().kind(),io::ErrorKind::UnexpectedEof);
+    }
+
+    #[tokio::test]
+    async fn stalled_peer_times_out() {
+        let (_client,mut server) = tokio::io::duplex(64);
+        assert_eq!(read_request(&mut server).await.unwrap_err().kind(),io::ErrorKind::TimedOut);
+    }
+}
