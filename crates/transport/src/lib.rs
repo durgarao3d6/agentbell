@@ -31,6 +31,7 @@ pub mod connection;
 pub mod async_connection;
 pub mod client;
 pub mod keys;
+pub mod handshake;
 
 #[cfg(windows)]
 pub mod windows;
