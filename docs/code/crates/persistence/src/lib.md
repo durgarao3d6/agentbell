@@ -1,13 +1,22 @@
-# SQLite event journal
+# Embedded databases and durable event journals
 
-## Concepts
-A transaction groups operations atomically. BEGIN IMMEDIATE obtains the writer reservation before reading duplicate state. Bound SQL parameters separate data from query syntax. OptionalExtension maps no row to None. Replay reconstructs state using the domain reducer.
+## Introduction, history and prerequisites
+A database manages structured information and coordinates access to it. Codd's 1970 relational model separated logical relations from physical storage. SQLite began in 2000 as an embedded database, avoiding a separate server process. Learn relations, primary and unique keys, SQL, B-trees, transactions, Rust Result and ownership before studying this module. ACID means atomicity, consistency, isolation and durability; actual durability depends on configuration, filesystem and hardware.
 
-## Rebuild
-Define Store and typed errors. Map enums to stable integer codes explicitly, never rely on enum ordinal. initialize sets a busy timeout, disables trusted schema and checks user_version in a transaction. record checks composite identity, rejects conflicting kind and capacity, inserts with bound parameters, then commits. Dropping an uncommitted transaction rolls it back. sessions reads in sequence order, validates codes and IDs, reduces into a BTreeMap, and bounds the replay.
+## Mental model and broader perspectives
+An event journal is a chronological ledger; a projection is a derived view. Unlike an update-in-place table, replay can reconstruct a snapshot. PostgreSQL uses a server architecture; Redis emphasizes in-memory data structures; an append-only file requires custom locking, recovery and indexing. SQLite offers transactional SQL in-process, appropriate for modest local workloads. WAL and rollback journaling are alternative SQLite mechanisms; this code does not explicitly enable WAL.
 
-## Trade-offs and security
-An append-only journal avoids storing a second mutable projection; replay is O(n log s), bounded at 10,000 events and 1,000 sessions. No retention or compaction yet; capacity requires explicit future maintenance. No encryption or ACL setup; caller must use a private app-data directory and reject reparse points. No sender authentication here. Arrival order is not vendor occurrence order. Database corruption or tampering is not cryptographically detected. The reopen test reinitializes the same in-memory connection; real file restart and concurrent writer tests are still required.
+## Walkthrough
+StoreError separates database failures, unknown schema, corrupt journal, conflicts and capacity; From converts rusqlite errors for the question-mark operator. Outcome distinguishes recorded and duplicate. Store owns a Connection. agent_code, source_code and kind_code explicitly map enums to stable integers, independent of declaration order. decode reverses mappings, validates both IDs and converts signed sequence to unsigned; unknown codes fail closed. open opens the caller-selected path and delegates initialize. initialize sets a two-second busy timeout, disables trusted schema, enables foreign keys, starts an immediate transaction, reads user_version, creates schema for zero, accepts one and rejects others, then commits. record starts an immediate transaction before checking duplicates. Same composite ID and kind returns Duplicate; changed kind returns Conflict. It checks event cap 10,000 and distinct session cap 1,000, inserts using bound parameters, then commits. Early returns drop the transaction without committing. sessions reads at most 10,001 rows in sequence order, decodes and reduces into a BTreeMap, checks both caps and returns owned snapshots. Replay costs roughly O(n log s) map work for n events and s sessions, plus database and identifier costs.
 
-## Practice
-Recreate schema and enum codecs, then implement record and replay. Run cargo test -p agentbell-persistence. Add file-backed restart, rollback and concurrent duplicate tests. Explain why SELECT followed by INSERT without a transaction is unsafe. Never expose database errors containing sensitive paths to the UI.
+## Trade-offs and production engineering
+Immediate transactions serialize writers and can block competing work. Counting and replaying the journal repeatedly may become expensive; materialized projections or indexed counters are alternatives. Parameter binding prevents values becoming SQL syntax, not unauthorized filesystem access. No encryption, retention, compaction or explicit WAL policy exists. Schema version is not proof of integrity. A maliciously modified local database remains a threat. The path must be protected by the caller.
+
+## Testing and debugging
+records_deduplicates_and_replays checks insertion, duplicate, conflict and Ready projection. rejects_unknown_schema sets version 99. reopens_existing_journal reinitializes the same in-memory connection, not a disk restart. Run cargo test -p agentbell-persistence. Add temporary-file close/reopen, two-writer contention, corrupted row and cap tests. Inspect EXPLAIN QUERY PLAN on synthetic data.
+
+## Independent exercises and self-assessment
+Build a library-loan journal with SQLite and replay it in another language. Compare a snapshot table with a journal. Simulate a crash before commit. Explain why a unique constraint alone cannot distinguish a duplicate from a conflict, and why a transaction spans the checks and insertion.
+
+## Suggested reading (not independently verified)
+Codd, A Relational Model of Data for Large Shared Data Banks (1970); https://sqlite.org/lang_transaction.html (transactions); https://sqlite.org/atomiccommit.html (durability); Martin Kleppmann, Designing Data-Intensive Applications (architecture); Alex Petrov, Database Internals (storage engines).

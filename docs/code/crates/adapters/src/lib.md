@@ -1,20 +1,19 @@
-# lib.rs — vendor adapters
+# Adapters, serialization and boundary validation
 
-## Purpose
-Translate vendor-specific hook input into a minimal Observation. The domain never needs to understand JSON or vendor key names.
+## Introduction and history
+Integration code translates between systems with different vocabularies. The Adapter pattern was catalogued in Design Patterns (1994); ports-and-adapters architecture was articulated by Alistair Cockburn in the 2000s. JSON emerged as a lightweight interchange format in the early 2000s. Learn UTF-8, JSON objects, Rust enums, Serde derives and Result<Option<T>, E>.
 
-## Concepts
-Deserialize derives a parser. A private struct describes only fields we need; unknown fields are discarded. Result<Option<T>, E> distinguishes a recognized signal, ignored signal and malformed input. Borrowed byte slices avoid copying the whole payload.
+## Mental model and perspectives
+Treat an adapter as a translator at a trust boundary, not an authority. Python Pydantic, Java Jackson and TypeScript runtime schema libraries offer comparable typed decoding. A canonical internal event model prevents vendor-specific fields from spreading throughout the application. Schema validation and semantic validation are separate.
 
-## Functions and algorithm
-normalize takes a configured agent, source and hook name plus bytes. Reject more than 256 KiB before decoding. For Codex decode session_id, hook_event_name and optional agent_id. Ignore mismatches and subagents. Match supported lifecycle names. For Antigravity decode conversationId and match the configured hook name. Validate ID through the domain constructor. Return only key and kind.
+## Walkthrough
+MAX_PAYLOAD_BYTES bounds accepted slices to 256 KiB. AdapterError distinguishes size, JSON and identifier failures. Observation retains only SessionKey and EventKind. CodexInput requires session_id and hook_event_name and optionally agent_id; AntigravityInput renames conversationId. normalize checks size before decoding. Codex parses typed JSON, ignores mismatched hook or any non-null agent_id, maps SessionStart, UserPromptSubmit, Stop, PermissionRequest and SessionEnd; unknown hooks are ignored. Antigravity maps SessionStart, PreInvocation and Stop; PostInvocation is ignored. Claude is unsupported. Id::parse validates the chosen ID and constructs an observation with caller-supplied agent and source. Ok(None) means ignored, not failure. Unknown vendor fields are discarded by deserialization; raw payload is not retained in the observation.
 
-## Security
-Never log input or parser diagnostics containing input. Do not read transcript paths or execute tool arguments. No hook output, commands or permission decisions are generated. A caller still must authenticate, cap streaming reads, assign event IDs and trusted sequences, and deduplicate. The source is configured, not discovered. Stop is a provisional observation, not verified task completion or proof other hooks allow stopping.
+## Alternatives and production concerns
+A generic JSON map is flexible but weaker than typed decoding. Strict unknown-field rejection would break forward compatibility at vendor boundaries. Size checks occur after caller allocation; streaming bounds remain necessary. Payload parsing does not authenticate the caller. Vendor schema and live hook coverage remain unverified. Never infer success from Stop or expose prompts in diagnostics.
 
-## Rewrite exercise
-Create Observation and AdapterError. Write a size check, then one typed JSON input structure. Map SessionStart and add Stop. Run cargo test -p agentbell-adapters. Add malformed UTF-8 and missing field tests. Explain why PostInvocation is ignored. Compare with an alternative generic JSON map and explain the trade-off.
+## Tests and exercises
+Tests cover discarded private fields, PostInvocation versus Stop, mismatched/subagent hooks, malformed/oversized input and unsafe IDs. Run cargo test -p agentbell-adapters. Add missing-field, null-agent and unsupported-hook fixtures. Independently normalize two fictional payment-provider formats into one event type. Explain why an ignored event differs from an invalid one and why authentication belongs elsewhere.
 
-## Sources
-https://learn.chatgpt.com/docs/hooks
-https://antigravity.google/docs/hooks
+## Suggested reading (not independently verified)
+GoF, Design Patterns (Adapter); https://alistair.cockburn.us/hexagonal-architecture/ (architecture); https://serde.rs/ (Rust serialization); https://www.rfc-editor.org/rfc/rfc8259 (JSON standard).
