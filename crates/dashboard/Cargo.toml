@@ -1,0 +1,13 @@
+[package]
+name = "agentbell-dashboard"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agentbell-domain = { path = "../domain" }
+agentbell-persistence = { path = "../persistence" }
+serde = { version = "1", features = ["derive"] }
+
+[lints.rust]
+unsafe_code = "forbid"
