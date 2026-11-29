@@ -3,6 +3,7 @@
 use agentbell_dashboard::{snapshot, Dashboard};
 use agentbell_persistence::Store;
 use tauri::Manager;
+mod tray;
 
 #[tauri::command]
 async fn dashboard_snapshot(app: tauri::AppHandle) -> Result<Dashboard, String> {
@@ -17,6 +18,7 @@ async fn dashboard_snapshot(app: tauri::AppHandle) -> Result<Dashboard, String> 
 
 fn main() {
     tauri::Builder::default()
+        .setup(|app| { tray::install(app)?; Ok(()) })
         .invoke_handler(tauri::generate_handler![dashboard_snapshot])
         .run(tauri::generate_context!())
         .expect("AgentBell desktop startup failed");

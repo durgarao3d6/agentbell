@@ -9,3 +9,6 @@ Compare WinUI, Qt, Electron and Tauri on portability, native integration and dep
 Build a tiny native notes viewer using a temporary journal. Compare blocking and worker-thread behavior under slow storage. Test unavailable directory, invalid schema and empty journal. Explain nested Result, move capture and why WebView IPC is a trust boundary. Run cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml; actual Windows behavior requires manual verification.
 ## Suggested references (unchecked)
 https://v2.tauri.app/ (architecture); https://learn.microsoft.com/en-us/microsoft-edge/webview2/ (Windows WebView); https://rust-lang.github.io/async-book/ (async); https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html (blocking work).
+
+## Tray setup
+The setup callback installs the native tray before the event loop begins. Failure propagates instead of silently starting without the expected controls.
