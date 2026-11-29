@@ -23,3 +23,6 @@ https://doc.rust-lang.org/book/ch06-00-enums.html ; https://www.sqlite.org/autoi
 
 ## Self-assessment
 Why advance the watermark when alerts are disabled? Why suppress unverified activity?
+
+## Review hardening
+A BTreeSet validates global sequence uniqueness within each snapshot. SQLite assigns one sequence per event, so repeated sequence values in a session projection violate the journal invariant. Reject the entire batch before advancing the watermark. Complexity is O(n log n) time and O(n) auxiliary memory; a hash set is an alternative with expected linear time. The multi-session test injects a duplicate, repairs it and confirms both new signals are counted once. This is a policy test, not native notification delivery.
