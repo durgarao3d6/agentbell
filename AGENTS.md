@@ -20,3 +20,7 @@ The owner authorizes direct commits to `main` during initial development. Do not
 - Keep inference in a restricted worker with no network or developer credential access. Resource limits alone are not sandboxing.
 - Fail closed: disable voice if integrity or isolation cannot be established; ordinary notifications must remain available.
 - Never claim a model is safe solely because a scanner or checksum passes. Follow docs/security/model-supply-chain.md and its acceptance gates.
+
+## Product experience
+
+Follow docs/design/experience.md. Prefer native utility patterns and progressive disclosure (Glance, Pulse, Workspace), keyboard accessibility, truthful states and restrained visual hierarchy. No fictional production data, ornamental dashboards or inactive controls presented as working features.
