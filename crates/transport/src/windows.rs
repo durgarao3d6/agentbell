@@ -12,7 +12,9 @@ pub async fn exchange(instance: &str, frame: &[u8]) -> io::Result<Vec<u8>> {
     }
     let path = format!(r"\\.\pipe\AgentBell-{}", instance);
     timeout(Duration::from_secs(3), async {
-        let mut pipe = ClientOptions::new().open(path)?;
+        let mut pipe = ClientOptions::new()
+            .security_qos_flags(0x0010_0000) // SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS
+            .open(path)?;
         pipe.write_all(&(length as u32).to_be_bytes()).await?;
         pipe.write_all(frame).await?;
         let mut prefix = [0;4];
