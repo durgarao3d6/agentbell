@@ -1,0 +1,110 @@
+//! Passive normalization only. No transport, hook installation or approval.
+use agentbell_domain::event::{Agent, EventKind, Id, SessionKey, Source};
+use serde::Deserialize;
+
+pub const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AdapterError {
+    Oversized,
+    InvalidJson,
+    InvalidSessionId,
+}
+
+/// No raw payload, paths, prompts or tool arguments leave this boundary.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Observation {
+    pub key: SessionKey,
+    pub kind: EventKind,
+}
+
+#[derive(Deserialize)]
+struct CodexInput {
+    session_id: String,
+    hook_event_name: String,
+    agent_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AntigravityInput {
+    #[serde(rename = "conversationId")]
+    conversation_id: String,
+}
+
+/// Source and hook selection come from the configured caller, not payload paths.
+/// Caller authentication and bounded streaming reads remain transport responsibilities.
+pub fn normalize(
+    agent: Agent,
+    source: Source,
+    hook: &str,
+    bytes: &[u8],
+) -> Result<Option<Observation>, AdapterError> {
+    if bytes.len() > MAX_PAYLOAD_BYTES {
+        return Err(AdapterError::Oversized);
+    }
+    let (id, kind) = match agent {
+        Agent::Codex => {
+            let input: CodexInput = serde_json::from_slice(bytes).map_err(|_| AdapterError::InvalidJson)?;
+            if input.hook_event_name != hook || input.agent_id.is_some() {
+                return Ok(None);
+            }
+            let kind = match hook {
+                "SessionStart" => EventKind::Discovered,
+                "UserPromptSubmit" => EventKind::TurnStarted,
+                "Stop" => EventKind::TurnFinished,
+                "PermissionRequest" => EventKind::InputRequested,
+                "SessionEnd" => EventKind::Ended,
+                _ => return Ok(None),
+            };
+            (input.session_id, kind)
+        }
+        Agent::Antigravity => {
+            let input: AntigravityInput = serde_json::from_slice(bytes).map_err(|_| AdapterError::InvalidJson)?;
+            let kind = match hook {
+                "SessionStart" => EventKind::Discovered,
+                "PreInvocation" => EventKind::TurnStarted,
+                "Stop" => EventKind::TurnFinished,
+                _ => return Ok(None),
+            };
+            (input.conversation_id, kind)
+        }
+        Agent::Claude => return Ok(None),
+    };
+    let id = Id::parse(&id).map_err(|_| AdapterError::InvalidSessionId)?;
+    Ok(Some(Observation { key: SessionKey { agent, source, id }, kind }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codex_discards_private_fields() {
+        let data = br#"{"session_id":"s1","hook_event_name":"Stop","last_assistant_message":"private","cwd":"private"}"#;
+        let item = normalize(Agent::Codex, Source::Cli, "Stop", data).unwrap().unwrap();
+        assert_eq!(item.kind, EventKind::TurnFinished);
+        assert_eq!(item.key.id.as_str(), "s1");
+        assert!(!format!("{item:?}").contains("private"));
+    }
+
+    #[test]
+    fn antigravity_does_not_confuse_model_response_with_stop() {
+        let data = br#"{"conversationId":"s1","lastUserInput":"private"}"#;
+        assert_eq!(normalize(Agent::Antigravity, Source::Desktop, "PostInvocation", data), Ok(None));
+        assert_eq!(normalize(Agent::Antigravity, Source::Desktop, "Stop", data).unwrap().unwrap().kind, EventKind::TurnFinished);
+    }
+
+    #[test]
+    fn ignores_mismatched_and_subagent_hooks() {
+        let data = br#"{"session_id":"s1","hook_event_name":"UserPromptSubmit","agent_id":"child"}"#;
+        assert_eq!(normalize(Agent::Codex, Source::Cli, "UserPromptSubmit", data), Ok(None));
+        assert_eq!(normalize(Agent::Codex, Source::Cli, "Stop", data), Ok(None));
+    }
+
+    #[test]
+    fn rejects_malformed_oversized_and_unsafe_inputs() {
+        assert_eq!(normalize(Agent::Codex, Source::Cli, "Stop", b"bad"), Err(AdapterError::InvalidJson));
+        assert_eq!(normalize(Agent::Codex, Source::Cli, "Stop", &vec![0; MAX_PAYLOAD_BYTES + 1]), Err(AdapterError::Oversized));
+        assert_eq!(normalize(Agent::Antigravity, Source::Desktop, "Stop", br#"{"conversationId":"../bad"}"#), Err(AdapterError::InvalidSessionId));
+    }
+}
