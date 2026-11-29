@@ -2,6 +2,7 @@
 use agentbell_domain::{event::{Agent, Source}, session::{Session, Status}};
 use agentbell_persistence::{Store, StoreError};
 use serde::Serialize;
+pub mod alerts;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct SessionView {
