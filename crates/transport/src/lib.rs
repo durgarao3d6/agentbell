@@ -28,6 +28,7 @@ pub fn write_frame(writer: &mut impl Write, frame: &[u8]) -> io::Result<()> {
 }
 
 pub mod connection;
+pub mod client;
 
 #[cfg(windows)]
 pub mod windows;
