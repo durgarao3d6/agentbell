@@ -38,12 +38,17 @@ export function Workspace() {
 
   return <main className="workspace">
     <header className="toolbar">
-      <h1>AgentBell<span> / Workspace</span></h1>
+      <h1><span className="brand-mark" aria-hidden="true">A</span> AgentBell<span> / Workspace</span></h1>
       <button onClick={() => void refresh()} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</button>
     </header>
     <div className="connection" role="status">
       {error ? 'Snapshot unavailable. Previously loaded observations may be stale.' :
         snapshot?.live_monitoring_verified ? 'Monitoring verified' : 'Live monitoring not verified'}
+    </div>
+    <div className="overview" aria-label="Recorded session summary">
+      <div className="metric"><span>Recorded sessions</span><strong>{snapshot ? sessions.length : '—'}</strong></div>
+      <div className="metric"><span>Last signal: input requested</span><strong>{snapshot ? sessions.filter(s=>s.last_observed_status==='waiting').length : '—'}</strong></div>
+      <div className="metric"><span>Last signal: stop observed</span><strong>{snapshot ? sessions.filter(s=>s.last_observed_status==='stop_observed').length : '—'}</strong></div>
     </div>
     <div className="panes">
       <section className="session-pane" aria-label="Sessions">
