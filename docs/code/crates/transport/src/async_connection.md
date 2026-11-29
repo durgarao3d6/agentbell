@@ -23,3 +23,6 @@ https://tokio.rs/tokio/tutorial ; https://docs.rs/tokio/latest/tokio/task/fn.spa
 
 ## Self-assessment
 What happens if a database commit succeeds but the response times out? Which trust guarantees must the caller establish?
+
+## Durable retry regression
+The new test uses a disposable on-disk SQLite journal and an in-memory duplex stream. It sends an authenticated request, disconnects before the receipt, reopens the journal and retries with fresh directional keys and the same delivery ID. The expected authenticated receipt is Duplicate and the session sequence remains one. This exercises the ambiguous-commit failure mode without exposing a Windows listener. A temporary directory is created exclusively and removed after success; a failed test can leave a diagnostic directory. Fixed test keys are never production credentials. Compare idempotency keys in payment APIs and at-least-once messaging. Exercise: inject a disconnect before the complete request and explain why no record should be committed.

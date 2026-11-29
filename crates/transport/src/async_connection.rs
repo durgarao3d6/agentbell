@@ -69,6 +69,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn lost_receipt_can_be_retried_after_reopen() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let directory = std::env::temp_dir().join(format!("agentbell-retry-{}-{}",
+            std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("journal.sqlite3");
+        let body = br#"{"delivery_id":"e1","hook":"Stop","payload":"{\"session_id\":\"s1\",\"hook_event_name\":\"Stop\"}"}"#;
+        let (mut client, server) = tokio::io::duplex(4096);
+        let (frame, _) = prepare([1;32],[2;32],body).unwrap();
+        write_response(&mut client,&frame).await.unwrap();
+        drop(client);
+        let connection = AuthorizedConnection::new([1;32],[2;32],Agent::Codex,Source::Cli).unwrap();
+        let store = Store::open(&path).unwrap();
+        assert!(serve(server,connection,store).await.is_err());
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.sessions().unwrap().len(),1);
+        let (mut client,server) = tokio::io::duplex(4096);
+        let (frame,pending) = prepare([3;32],[4;32],body).unwrap();
+        let connection = AuthorizedConnection::new([3;32],[4;32],Agent::Codex,Source::Cli).unwrap();
+        let exchange = async {
+            write_response(&mut client,&frame).await.unwrap();
+            let reply = read_request(&mut client).await.unwrap();
+            assert_eq!(pending.verify(&reply).unwrap(),Receipt::Duplicate);
+        };
+        let (result,()) = tokio::join!(serve(server,connection,store),exchange);
+        let store = result.unwrap();
+        assert_eq!(store.sessions().unwrap()[0].sequence(),1);
+        drop(store);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
     async fn rejects_oversized_prefix_and_truncation() {
         let (mut client,mut server) = tokio::io::duplex(64);
         client.write_all(&u32::MAX.to_be_bytes()).await.unwrap();
