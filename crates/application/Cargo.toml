@@ -1,0 +1,16 @@
+[package]
+name = "agentbell-application"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+agentbell-domain = { path = "../domain" }
+agentbell-adapters = { path = "../adapters" }
+agentbell-persistence = { path = "../persistence" }
+agentbell-protocol = { path = "../protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
