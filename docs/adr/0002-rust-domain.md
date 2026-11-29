@@ -1,0 +1,3 @@
+# ADR-0002: Native domain migration
+
+The owner approved Rust/Tauri for production. The dependency-free Rust crate is the next implementation slice. JS remains a temporary teaching reference until parity is verified. Typed enums eliminate unsupported lifecycle values; private identifier fields enforce construction rules. Session identity combines vendor, source and ID. Trusted ingestion sequences replace wall-clock ordering; a durable allocator and dedupe ledger are prerequisites for live integration. This crate is not an authenticated receiver. No desktop, database or speech implementation is claimed.

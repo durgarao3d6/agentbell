@@ -1,0 +1,14 @@
+{
+  "name": "agentbell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/domain/events.js && node --check src/domain/sessions.js && node --check src/domain/attention.js && node --check src/demo.js",
+    "demo": "node src/demo.js"
+  }
+}
