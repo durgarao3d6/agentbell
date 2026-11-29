@@ -1,40 +1,40 @@
-# Windows named-pipe integration test
+# Windows named pipe integration tests
 
-## Introduction
-A named pipe is an OS-managed communication endpoint. Unlike an in-memory duplex stream, it exercises the Windows kernel and Tokio's Windows I/O integration.
+## 1. Introduction
+This module teaches real local IPC testing. Local applications use IPC to communicate across process boundaries, for example when a tray utility reads the state of a background service.
 
-## History
-Named pipes have long existed in Windows NT and Unix-like systems, but their security and connection semantics differ. Suggested references below.
+## 2. History and evolution
+Pipes began as stream-oriented process communication. Named endpoints allow independently launched processes to find one another. Asynchronous APIs let a runtime handle streams without allocating a waiting thread per peer.
 
-## Prerequisites
-Rust integration tests, async I/O, Windows named pipes, HMAC challenge-response.
+## 3. Prerequisites
+Learn process separation, handles, byte streams, length prefixes, async cancellation and proof of possession. Read the handshake and protocol guides before working with credentials.
 
-## Mental model
-Create server instance, open client handle, await connection, exchange authenticated challenges, compare directional keys.
+## 4. Mental model
+Local connect → prove possession → frame event → persist → verify receipt. Each stage establishes a property needed by the next stage.
 
-## Broader perspectives
-Unix domain sockets offer similar local IPC but different peer credential and permission APIs. Windows named pipes support remote access unless restricted.
+## 5. Broader perspectives
+Unix-domain sockets use different naming and identity APIs. An in-memory duplex stream exercises protocol behavior without depending on the operating system.
 
-## AgentBell context
-This test bridges the existing handshake to real Windows handles. It is not a production listener.
+## 6. AgentBell context
+The Windows pipe client uses the transport's existing handshake, framing and receipt code. The caller must select the credential for the expected integration. The IPC listener and protected provisioning have separate acceptance gates.
 
-## Walkthrough
-The test generates a random endpoint suffix and root, requests first-instance creation and rejects remote clients. The client requests anonymous impersonation level. Both peers run concurrently under a five-second outer deadline. Matching keys demonstrate successful handshake over this transport.
+## 7. Code walkthrough
+The handshake test creates a random test-only pipe, rejects remote clients, and verifies matching request and response keys from both roles. The exchange test uses the actual client entry point. Its server selects the synthetic root, completes the handshake, serves the framed event against SQLite, and returns the store. The test checks a verified Recorded receipt and a single sequence-one session. Both concurrent exchanges have outer deadlines.
 
-## Alternatives
-A Windows-specific test harness is preferable to exposing an unfinished listener. Future tests should exercise explicit security descriptors and unauthorized accounts.
+## 8. Alternatives and trade-offs
+Passing arbitrary prebuilt frames offers flexibility but allows sending before server authentication. Owning the exchange in one function makes ordering explicit. An authenticated service with multiplexing would require different limits and lifecycle rules.
 
-## Production engineering
-Default ACLs are deliberately confined to this test. No event payloads or production credentials are used. First-instance creation is not identity authentication. Random names are not access control. A production endpoint needs explicit ACL, authenticated OS identity and protected provisioning.
+## 9. Production engineering
+Use a production listener with an explicit Windows DACL and peer authorization. The test pipe uses its default ACL for synthetic data only. Proof of possession authenticates the configured root. It gives neither encryption nor an OS identity assertion. Keep credentials and event bodies out of logs.
 
-## Testing and debugging
-Run cargo test -p agentbell-transport --test windows_pipe on Windows. Check endpoint creation, connection errors and deadline failures. Non-Windows builds skip this test.
+## 10. Testing and debugging
+Run cargo test -p agentbell-transport --locked --test windows_pipe on Windows. Change the synthetic credential on one peer and predict what reaches SQLite. Distinguish an open error from a proof failure and a response timeout.
 
-## Independent exercises
-Add wrong-root and truncated-handshake tests; explain why a remote-client rejection flag does not exclude other local users.
+## 11. Independent exercises
+Trace bytes exchanged before a wrong-root failure. Implement a disposable authenticated echo protocol, then change its size limit and diagnose a truncated frame. Explain the equivalent stages for a local service on another OS.
 
-## References
-https://docs.rs/tokio/latest/tokio/net/windows/named_pipe/ ; https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipes . Suggested, not independently verified.
+## 12. References
+Suggested reading, link unchecked: [Windows named pipe integration tests reference](https://docs.rs/tokio/latest/tokio/net/windows/named_pipe/) for intermediate systems developers studying the API and platform behavior.
 
-## Self-assessment
-Explain what this test proves and what it does not prove about production authorization.
+## 13. Self-assessment
+Explain which caller establishes OS authorization, what permits the event to be sent, and why a receipt timeout cannot establish whether an event persisted.

@@ -1,11 +1,40 @@
-# Windows named pipes and asynchronous IPC
-## Foundations and history
-Processes have separate address spaces; IPC exchanges information across them. Unix pipes date to early Unix; Windows named pipes provide named communication endpoints with Windows security semantics. Learn processes, handles, access tokens, ACLs, async futures, cancellation and timeouts.
-## Implementation
-exchange validates frame length and a 32-character hexadecimal instance identifier, constructs a fixed local Windows pipe path, opens it with Tokio ClientOptions, writes length and frame, reads and validates response prefix, allocates response and reads it. A three-second timeout wraps the exchange; timeout maps to TimedOut while inner I/O errors propagate. Opening is a synchronous call within the future, so the timeout is not a hard guarantee against blocking native operations. Returned bytes are not authenticated here.
-## Perspectives and trade-offs
-Unix-domain sockets, loopback TCP, shared memory and named pipes have different portability, copying and identity properties. A random endpoint name is not authentication. Windows server ACLs, remote-client rejection, server identity and impersonation controls need explicit design. No listener exists here; never send real secrets through this client until the trust boundary is implemented.
-## Testing and independent work
-No Windows exchange tests are present. Create a disposable local echo pipe using synthetic data, test malformed instance, missing endpoint, partial response and timeout. Compare blocking threads with async I/O. Explain why cancellation cannot undo a remote database commit and why local does not mean trusted.
-## Suggested references (unchecked)
-https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipes (Windows IPC); https://docs.rs/tokio/latest/tokio/net/windows/named_pipe/ (Rust API); https://pages.cs.wisc.edu/~remzi/OSTEP/ (OS foundations).
+# Windows pipe client
+
+## 1. Introduction
+This module teaches named pipe endpoints. Local applications use IPC to communicate across process boundaries, for example when a tray utility reads the state of a background service.
+
+## 2. History and evolution
+Pipes began as stream-oriented process communication. Named endpoints allow independently launched processes to find one another. Asynchronous APIs let a runtime handle streams without allocating a waiting thread per peer.
+
+## 3. Prerequisites
+Learn process separation, handles, byte streams, length prefixes, async cancellation and proof of possession. Read the handshake and protocol guides before working with credentials.
+
+## 4. Mental model
+Local connect → prove possession → frame event → persist → verify receipt. Each stage establishes a property needed by the next stage.
+
+## 5. Broader perspectives
+Unix-domain sockets use different naming and identity APIs. An in-memory duplex stream exercises protocol behavior without depending on the operating system.
+
+## 6. AgentBell context
+The Windows pipe client uses the transport's existing handshake, framing and receipt code. The caller must select the credential for the expected integration. The IPC listener and protected provisioning have separate acceptance gates.
+
+## 7. Code walkthrough
+Validate the instance and body length, build the fixed local pipe path, and open it with anonymous client impersonation QoS. Pass the owned pipe and caller-selected root to the authenticated exchange. Open errors propagate, and dropping the stream releases its handle. The synchronous open is outside Tokio I/O deadlines.
+
+## 8. Alternatives and trade-offs
+Passing arbitrary prebuilt frames offers flexibility but allows sending before server authentication. Owning the exchange in one function makes ordering explicit. An authenticated service with multiplexing would require different limits and lifecycle rules.
+
+## 9. Production engineering
+Use a production listener with an explicit Windows DACL and peer authorization. The test pipe uses its default ACL for synthetic data only. Proof of possession authenticates the configured root. It gives neither encryption nor an OS identity assertion. Keep credentials and event bodies out of logs.
+
+## 10. Testing and debugging
+Use a valid 32-character hexadecimal ID for a disposable pipe. Try a malformed ID or oversized body and predict which stage rejects it. Distinguish an open error from a proof failure and a response timeout.
+
+## 11. Independent exercises
+Trace bytes exchanged before a wrong-root failure. Implement a disposable authenticated echo protocol, then change its size limit and diagnose a truncated frame. Explain the equivalent stages for a local service on another OS.
+
+## 12. References
+Suggested reading, link unchecked: [Windows pipe client reference](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipes) for intermediate systems developers studying the API and platform behavior.
+
+## 13. Self-assessment
+Explain which caller establishes OS authorization, what permits the event to be sent, and why a receipt timeout cannot establish whether an event persisted.

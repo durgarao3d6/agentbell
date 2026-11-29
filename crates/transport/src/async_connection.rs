@@ -3,6 +3,8 @@
 use std::{io, time::Duration};
 use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, time::timeout};
 use crate::{checked_length, connection::AuthorizedConnection};
+#[cfg(any(windows, test))]
+use crate::{client, handshake};
 use agentbell_persistence::Store;
 
 const IO_DEADLINE: Duration = Duration::from_secs(3);
@@ -25,6 +27,19 @@ async fn write_response(stream: &mut (impl AsyncWrite + Unpin), frame: &[u8]) ->
         stream.write_all(frame).await?;
         stream.flush().await
     }).await.map_err(|_| io::Error::new(io::ErrorKind::TimedOut,"response deadline"))?
+}
+
+/// Authenticate the server before sending the event and return a verified receipt.
+#[cfg(any(windows, test))]
+pub(crate) async fn exchange(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    root: &[u8; 32],
+    body: &[u8],
+) -> io::Result<client::Receipt> {
+    let keys = handshake::client(&mut stream, root).await?;
+    let (frame, pending) = client::prepare(*keys.request, *keys.response, body)?;
+    write_response(&mut stream, &frame).await?;
+    pending.verify(&read_request(&mut stream).await?)
 }
 
 /// Own the stream and connection; neither can be reused after an error.
@@ -51,6 +66,17 @@ mod tests {
     use crate::client::{prepare, Receipt};
     use agentbell_domain::event::{Agent, Source};
     use std::path::Path;
+
+    #[tokio::test]
+    async fn wrong_server_root_gets_no_event() {
+        let (client, mut server) = tokio::io::duplex(256);
+        let peer = async {
+            assert!(handshake::server(&mut server, &[8; 32]).await.is_err());
+            assert_eq!(server.read(&mut [0]).await.unwrap(), 0);
+        };
+        let (result, ()) = tokio::join!(exchange(client, &[7; 32], b"event"), peer);
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    }
 
     #[tokio::test]
     async fn round_trip() {

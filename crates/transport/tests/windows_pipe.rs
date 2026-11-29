@@ -30,3 +30,38 @@ async fn real_local_pipe_mutual_authentication() {
     assert_eq!(*server_keys.request,*client_keys.request);
     assert_eq!(*server_keys.response,*client_keys.response);
 }
+
+#[tokio::test]
+async fn authenticated_exchange_persists_one_event() {
+    use agentbell_domain::event::{Agent, Source};
+    use agentbell_persistence::Store;
+    use agentbell_transport::{async_connection, client::Receipt, connection::AuthorizedConnection, windows};
+    use std::path::Path;
+
+    let mut instance = String::new();
+    for byte in &nonce().unwrap()[..16] {
+        write!(&mut instance, "{byte:02x}").unwrap();
+    }
+    let path = format!(r"\\.\pipe\AgentBell-{}", instance);
+    let mut pipe = ServerOptions::new()
+        .first_pipe_instance(true)
+        .reject_remote_clients(true)
+        .create(path)
+        .unwrap();
+    let root = nonce().unwrap();
+    let server = async {
+        pipe.connect().await.unwrap();
+        let keys = handshake::server(&mut pipe, &root).await.unwrap();
+        let connection = AuthorizedConnection::new(*keys.request, *keys.response, Agent::Codex, Source::Cli).unwrap();
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        async_connection::serve(pipe, connection, store).await.unwrap()
+    };
+    let event = br#"{"delivery_id":"e1","hook":"Stop","payload":"{\"session_id\":\"s1\",\"hook_event_name\":\"Stop\"}"}"#;
+    let (store, receipt) = timeout(Duration::from_secs(10), async {
+        tokio::join!(server, windows::exchange(&instance, &root, event))
+    }).await.unwrap();
+    assert_eq!(receipt.unwrap(), Receipt::Recorded);
+    let sessions = store.sessions().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].sequence(), 1);
+}

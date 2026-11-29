@@ -1,28 +1,40 @@
-# Asynchronous connection processing
+# Asynchronous authenticated exchange
 
-## Introduction
-A slow peer must not monopolize the event loop. This module handles one authenticated request over an already authorized byte stream with separate read and write deadlines.
+## 1. Introduction
+This module teaches bounded asynchronous streams. Local applications use IPC to communicate across process boundaries, for example when a tray utility reads the state of a background service.
 
-## Background and prerequisites
-Study futures, async/await, ownership, length-prefixed framing, Tokio and SQLite transactions. Event-driven I/O has roots in multiplexed operating-system I/O; compare Windows IOCP, Linux epoll and JavaScript promises. Unlike JavaScript promises, Rust futures are polled by an executor.
+## 2. History and evolution
+Pipes began as stream-oriented process communication. Named endpoints allow independently launched processes to find one another. Asynchronous APIs let a runtime handle streams without allocating a waiting thread per peer.
 
-## Mental model and walkthrough
-read_request wraps the entire prefix and body read in one timeout, checking the size before allocation. write_response similarly bounds the entire write. serve owns the stream, connection and store; it moves synchronous SQLite work to spawn_blocking and returns the store only after successful receipt transmission. The shared respond function avoids duplicating authentication and receipt mapping.
+## 3. Prerequisites
+Learn process separation, handles, byte streams, length prefixes, async cancellation and proof of possession. Read the handshake and protocol guides before working with credentials.
 
-## Alternatives and production implications
-A dedicated bounded database actor could retain the store across connections and avoid repeated opening. A mutex around SQLite is simpler but must never block the async reactor. The current API requires callers to limit concurrent tasks and authorize peers before invocation. Read and write deadlines do not bound database execution; cancellation of spawn_blocking cannot guarantee rollback. A lost receipt may follow a committed transaction. Retry with the same delivery ID. This is not a named-pipe listener and does not implement ACLs or key provisioning.
+## 4. Mental model
+Local connect → prove possession → frame event → persist → verify receipt. Each stage establishes a property needed by the next stage.
 
-## Testing and debugging
-cargo test -p agentbell-transport. In-memory duplex streams test real framing, authenticated receipts and persistence without OS privileges. Other tests reject oversized prefixes, truncated bodies and stalled peers. Avoid logging raw frames or keys. Windows ACL tests remain future work.
+## 5. Broader perspectives
+Unix-domain sockets use different naming and identity APIs. An in-memory duplex stream exercises protocol behavior without depending on the operating system.
 
-## Rewrite exercises
-Implement a bounded async frame reader from scratch. Explain why a timeout per byte would permit a slow peer to extend the total deadline. Design a bounded database actor and compare its failure semantics.
+## 6. AgentBell context
+The Windows pipe client uses the transport's existing handshake, framing and receipt code. The caller must select the credential for the expected integration. The IPC listener and protected provisioning have separate acceptance gates.
 
-## Suggested references
-https://tokio.rs/tokio/tutorial ; https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html ; https://www.sqlite.org/lang_transaction.html . Links not independently verified.
+## 7. Code walkthrough
+The prefix reader checks the length before allocation. The writer bounds prefix, body and flush. Exchange authenticates the server, builds the framed request with directional keys, and verifies the one-use receipt. It is compiled for Windows and in tests. Serve owns the stream, connection and store, and runs the verified request through a blocking SQLite worker. It returns the store after writing the receipt. A lost receipt can follow a commit, so retry with the same delivery ID.
 
-## Self-assessment
-What happens if a database commit succeeds but the response times out? Which trust guarantees must the caller establish?
+## 8. Alternatives and trade-offs
+Passing arbitrary prebuilt frames offers flexibility but allows sending before server authentication. Owning the exchange in one function makes ordering explicit. An authenticated service with multiplexing would require different limits and lifecycle rules.
 
-## Durable retry regression
-The new test uses a disposable on-disk SQLite journal and an in-memory duplex stream. It sends an authenticated request, disconnects before the receipt, reopens the journal and retries with fresh directional keys and the same delivery ID. The expected authenticated receipt is Duplicate and the session sequence remains one. This exercises the ambiguous-commit failure mode without exposing a Windows listener. A temporary directory is created exclusively and removed after success; a failed test can leave a diagnostic directory. Fixed test keys are never production credentials. Compare idempotency keys in payment APIs and at-least-once messaging. Exercise: inject a disconnect before the complete request and explain why no record should be committed.
+## 9. Production engineering
+Use a production listener with an explicit Windows DACL and peer authorization. The test pipe uses its default ACL for synthetic data only. Proof of possession authenticates the configured root. It gives neither encryption nor an OS identity assertion. Keep credentials and event bodies out of logs.
+
+## 10. Testing and debugging
+Run the transport tests for wrong root, framing limits, stalls and retry after a lost receipt. Reimplement a whole-message timeout and compare it to a timeout per byte. Distinguish an open error from a proof failure and a response timeout.
+
+## 11. Independent exercises
+Trace bytes exchanged before a wrong-root failure. Implement a disposable authenticated echo protocol, then change its size limit and diagnose a truncated frame. Explain the equivalent stages for a local service on another OS.
+
+## 12. References
+Suggested reading, link unchecked: [Asynchronous authenticated exchange reference](https://tokio.rs/tokio/tutorial) for intermediate systems developers studying the API and platform behavior.
+
+## 13. Self-assessment
+Explain which caller establishes OS authorization, what permits the event to be sent, and why a receipt timeout cannot establish whether an event persisted.
