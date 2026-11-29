@@ -1,0 +1,13 @@
+{
+  "name": "agentbell-academy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "marked": "15.0.12",
+    "sanitize-html": "2.17.0"
+  }
+}

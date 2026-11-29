@@ -1,0 +1,2 @@
+# AgentBell Academy
+Run npm install --ignore-scripts and npm run build in academy. Serve dist with a local static HTTP server. CI uploads a static artifact. Hosting is deliberately not enabled until repository visibility and publication scope are confirmed. The build includes all docs Markdown, so review for sensitive material before publishing. Progress and theme are browser-local. No backend or telemetry. Dependencies are exact versions but a lockfile is pending.
