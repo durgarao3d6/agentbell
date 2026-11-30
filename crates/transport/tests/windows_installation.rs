@@ -252,6 +252,7 @@ fn prepared_receipt_and_complete_staging_file_resume_after_restart() {
     assert_eq!(recovered.state().unwrap(), State::Original);
     recovered.commit().unwrap();
     assert_eq!(recovered.state().unwrap(), State::Applied);
+    acl(&fixture.config(), true);
     assert!(fs::read(fixture.config()).unwrap() == plan.preview());
     recovered.rollback().unwrap();
 }

@@ -194,7 +194,13 @@ impl Transaction {
     fn stage(&self, suffix: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let path = self.artifact(suffix);
         match snapshot(&path, MAX_CONFIG_BYTES)? {
-            Some(existing) if existing == bytes => {}
+            Some(existing) if existing == bytes => {
+                // A recovered stage may have inherited or externally changed
+                // permissions. Recreate it privately before moving it into place.
+                // Immutable before/after snapshots remain the recovery source.
+                fs::remove_file(&path)?;
+                create_blob(&path, bytes)?;
+            }
             Some(_) => return Err(conflict()),
             None => create_blob(&path, bytes)?,
         }

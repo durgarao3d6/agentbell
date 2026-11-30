@@ -46,3 +46,5 @@ Checked 2026-11-30: [CreateFileW](https://learn.microsoft.com/en-us/windows/win3
 
 ## 13. Self-assessment
 Explain what is durable before commit, why hashes are not authentication, and exactly which writers the lock coordinates. Implement restart recovery independently and justify when an installer must report Conflict rather than attempt an automatic repair.
+
+Recovery verifies a leftover stage against the immutable expected bytes, then deletes and recreates that disposable stage using the protected current-user DACL. Matching contents alone cannot establish private permissions. A mismatch remains a conflict and is not removed. Interruption during recreation leaves the immutable snapshots and receipt available for another attempt; configuration replacement still occurs only after staging and the second state check.
