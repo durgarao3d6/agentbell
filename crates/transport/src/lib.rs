@@ -35,6 +35,9 @@ pub mod handshake;
 
 #[cfg(windows)]
 pub mod windows;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows_boundary;
 
 #[cfg(test)]
 mod tests {

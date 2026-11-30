@@ -84,6 +84,7 @@ dependencies = [
  "hmac",
  "sha2 0.10.9",
  "tokio",
+ "windows-sys",
  "zeroize",
 ]
 

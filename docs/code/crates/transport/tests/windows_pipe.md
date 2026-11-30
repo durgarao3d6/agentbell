@@ -38,3 +38,7 @@ Suggested reading, link unchecked: [Windows named pipe integration tests referen
 
 ## 13. Self-assessment
 Explain which caller establishes OS authorization, what permits the event to be sent, and why a receipt timeout cannot establish whether an event persisted.
+
+## Windows creation boundary
+
+The authenticated exchange uses the explicit current-user DACL. A second bind must fail while the first handle is open. A bind after the client and server are dropped checks cleanup.

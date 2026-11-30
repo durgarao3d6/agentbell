@@ -38,3 +38,7 @@ Suggested reading, link unchecked: [Windows pipe client reference](https://learn
 
 ## 13. Self-assessment
 Explain which caller establishes OS authorization, what permits the event to be sent, and why a receipt timeout cannot establish whether an event persisted.
+
+## Windows creation boundary
+
+pipe_path validates the 32-character instance once for both callers. bind_local passes the local path to the Win32 boundary. The exchange validates the request body, opens the pipe with anonymous client QoS and authenticates the event exchange.

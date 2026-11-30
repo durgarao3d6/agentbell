@@ -9,3 +9,7 @@ Delimiter framing needs escaping; fixed-size frames waste space; length prefixes
 round_trip checks encoded frame recovery; rejects_invalid_length_before_body_read tests 0,44 and u32 max; rejects_truncated_frame checks EOF. Run cargo test -p agentbell-transport. Implement a toy length-prefixed file reader; simulate partial reads and writes. Explain why one read is not one message and why validation precedes allocation.
 ## Suggested references (unchecked)
 https://doc.rust-lang.org/std/io/trait.Read.html (partial reads); https://www.rfc-editor.org/rfc/rfc9293 (TCP streams); Stevens, Unix Network Programming (I/O models).
+
+## Windows creation boundary
+
+The Windows-only module declaration isolates the Win32 FFI and grants it the sole unsafe lint exception.

@@ -42,12 +42,8 @@ async fn authenticated_exchange_persists_one_event() {
     for byte in &nonce().unwrap()[..16] {
         write!(&mut instance, "{byte:02x}").unwrap();
     }
-    let path = format!(r"\\.\pipe\AgentBell-{}", instance);
-    let mut pipe = ServerOptions::new()
-        .first_pipe_instance(true)
-        .reject_remote_clients(true)
-        .create(path)
-        .unwrap();
+    let mut pipe = windows::bind_local(&instance).unwrap();
+    assert!(windows::bind_local(&instance).is_err());
     let root = nonce().unwrap();
     let server = async {
         pipe.connect().await.unwrap();
@@ -64,4 +60,5 @@ async fn authenticated_exchange_persists_one_event() {
     let sessions = store.sessions().unwrap();
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].sequence(), 1);
+    windows::bind_local(&instance).unwrap();
 }
