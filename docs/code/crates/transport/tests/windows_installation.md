@@ -19,7 +19,7 @@ In-memory plans can prove JSON preservation but cannot prove ReplaceFileW behavi
 The synthetic configuration uses a fictional executable token; no hooks are executed and no real profile configuration is read. Fixture directory names include spaces to exercise native path handling independently of the planner's conservative command-token restriction.
 
 ## 7. Code walkthrough
-Fixture creates a randomly named temporary directory, derives hooks.json and receipt-artifact paths, and removes it on drop. plan creates a fixed passive Codex configuration. acl executes a fixed PowerShell script with the path passed as data in an environment variable. It either returns the DACL representation or checks a protected, single-current-user FullControl rule. The script never reads configuration contents.
+Fixture creates a randomly named temporary directory, derives hooks.json and receipt-artifact paths, and removes it on drop. plan creates a fixed passive Codex configuration. acl executes a fixed PowerShell script with the path passed as data in an environment variable. For the inherited allow-only fixture it compares unique SID/right pairs and the protection flag; it refuses deny rules instead of incorrectly normalizing their order. It also checks a protected, single-current-user FullControl rule. The script never reads configuration contents.
 
 The existing-file test verifies preparation leaves the original untouched, snapshots are private, repeated commit is idempotent, the target ACL is preserved, and reopening then rolling back restores exact whitespace and line endings. The new-file test verifies rollback restores absence while retaining the installed bytes in a recovery artifact, including another apply/rollback cycle.
 
@@ -48,3 +48,5 @@ Explain which tests establish native file behavior and which acceptance gaps rem
 ACL assertions use explicit SecurityIdentifier.Equals and typed access/right enums. Fixed exit stages distinguish protection, rule count, identity, allow/deny and rights mismatches. Bounded stderr from this fixed metadata-only script is included for test diagnosis; configuration contents are never read by the script.
 
 The Windows PowerShell subprocess clears inherited PSModulePath. CI starts under PowerShell 7; carrying that module search path into Windows PowerShell 5 can select incompatible Security modules and prevent Get-Acl from loading. This isolates the fixture interpreter while preserving every ACL assertion.
+
+Windows ReplaceFileW can materialize inherited allow entries as explicit entries and retain duplicate inherited rules. The inherited fixture compares effective grants rather than raw SDDL text, with a guard rejecting deny-rule fixtures. A separate protected-existing-file fixture requires exactly one current-user FullControl entry before replacement, after commit, and after rollback; it detects broadened access and lost protection. Exact original file bytes remain independently asserted.

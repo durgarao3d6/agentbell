@@ -50,7 +50,7 @@ fn acl(path: &std::path::Path, private: bool) -> Vec<u8> {
     let script = if private {
         "$a = Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH; $s = [Security.Principal.WindowsIdentity]::GetCurrent().User; $r = @($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); if (-not $a.AreAccessRulesProtected) { exit 11 }; if ($r.Count -ne 1) { exit 12 }; if (-not $r[0].IdentityReference.Equals($s)) { exit 13 }; if ($r[0].AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { exit 14 }; if ($r[0].FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl) { exit 15 }"
     } else {
-        "(Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)"
+        "$a = Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH; $r = @($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); if (@($r | Where-Object { $_.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow }).Count) { exit 16 }; $a.AreAccessRulesProtected; $r | ForEach-Object { $_.IdentityReference.Value + '|' + [int]$_.FileSystemRights } | Sort-Object -Unique"
     };
     let output = Command::new("powershell.exe")
         .env_remove("PSModulePath")
@@ -89,6 +89,32 @@ fn existing_configuration_restores_exact_bytes_after_reopen_and_preserves_acl() 
     recovered.rollback().unwrap();
     assert!(fs::read(fixture.config()).unwrap() == ORIGINAL);
     assert_eq!(acl(&fixture.config(), false), before_acl);
+}
+
+#[test]
+fn replacement_preserves_a_protected_single_user_acl() {
+    let fixture = Fixture::new();
+    // Create an existing file with the production protected, single-user DACL.
+    let initial = plan(None);
+    Transaction::prepare(&fixture.config(), &initial)
+        .unwrap()
+        .commit()
+        .unwrap();
+    acl(&fixture.config(), true);
+    let next = InstallPlan::new(
+        Some(initial.preview()),
+        Target::CodexCli,
+        "fedcba9876543210fedcba9876543210",
+        EXE,
+    )
+    .unwrap();
+    let transaction = Transaction::prepare(&fixture.config(), &next).unwrap();
+    transaction.commit().unwrap();
+    acl(&fixture.config(), true);
+    assert!(fs::read(fixture.config()).unwrap() == next.preview());
+    transaction.rollback().unwrap();
+    acl(&fixture.config(), true);
+    assert!(fs::read(fixture.config()).unwrap() == initial.preview());
 }
 
 #[test]
