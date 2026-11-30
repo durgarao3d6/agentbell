@@ -96,3 +96,50 @@ async fn unprovisioned_listener_fails_before_binding() {
     assert_eq!(result.unwrap_err().raw_os_error(), Some(1168)); // ERROR_NOT_FOUND
     windows::bind_local(&instance).unwrap();
 }
+
+#[tokio::test]
+async fn planned_commands_deliver_through_windows_shells() {
+    use agentbell_adapters::install_plan::{InstallPlan, Target};
+    use agentbell_transport::windows_lifecycle::Listener;
+
+    for (shell, flags) in [
+        ("cmd.exe", vec!["/d", "/c"]),
+        ("powershell.exe", vec!["-NoProfile", "-NonInteractive", "-Command"]),
+    ] {
+        for (target, integration, vendor, input) in [
+            (Target::CodexCli, Integration::CodexCli, "codex-cli",
+                br#"{"session_id":"planned","hook_event_name":"Stop"}"#.as_slice()),
+            (Target::AntigravityCli, Integration::AntigravityCli, "antigravity-cli",
+                br#"{"conversationId":"planned"}"#.as_slice()),
+        ] {
+            let instance: String = nonce().unwrap()[..16].iter().map(|b| format!("{b:02x}")).collect();
+            let _cleanup = VaultFixture(integration, &instance);
+            integration.rotate(&instance).unwrap();
+            let directory = std::env::temp_dir().join(format!("agentbell-planned-{instance}"));
+            std::fs::create_dir(&directory).unwrap();
+            let journal = directory.join("journal.sqlite3");
+            let listener = Listener::start(integration, instance.clone(), journal.clone()).await.unwrap();
+            let executable = env!("CARGO_BIN_EXE_agentbell-hook").replace('\\', "/");
+            let plan = InstallPlan::new(None, target, &instance, &executable).unwrap();
+            let command = format!("{executable} {vendor} Stop {instance}");
+            assert!(plan.preview().windows(command.len()).any(|part| part == command.as_bytes()));
+            let flags = flags.clone();
+            let child = tokio::task::spawn_blocking(move || {
+                let mut child = Command::new(shell).args(flags).arg(command)
+                    .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+                    .spawn().unwrap();
+                child.stdin.take().unwrap().write_all(input).unwrap();
+                child.wait_with_output().unwrap()
+            });
+            let output = tokio::time::timeout(Duration::from_secs(15), child).await.unwrap().unwrap();
+            assert!(output.status.success());
+            assert!(output.stdout.is_empty());
+            assert!(output.stderr.is_empty());
+            listener.shutdown().await.unwrap();
+            let store = Store::open(&journal).unwrap();
+            assert_eq!(store.sessions().unwrap().len(), 1);
+            drop(store);
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+    }
+}

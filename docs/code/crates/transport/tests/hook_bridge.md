@@ -42,3 +42,7 @@ Explain the process and transport deadlines, where the delivery ID is chosen, an
 ## Windows Credential Manager
 
 The current fixture provisions uniquely named Credential Manager entries and uses a drop guard to remove them. It checks root replacement, source isolation, repeated revocation, refusal to start an unprovisioned listener, and real child process delivery for each vendor.
+
+## Planned Windows command execution
+
+planned_commands_deliver_through_windows_shells constructs a pure vendor plan, verifies its exact Stop command is present, and runs that command through cmd.exe and Windows PowerShell. For each shell it exercises Codex CLI and Antigravity CLI with random vault entries and temporary SQLite journals. It checks silent successful exit, drains the lifecycle controller and verifies one persisted session. This verifies shell invocation and synthetic transport; it does not load a real vendor hooks.json. Paths requiring quoting are deliberately outside the planner's currently supported subset.

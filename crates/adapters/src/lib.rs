@@ -1,4 +1,5 @@
-//! Passive normalization only. No transport, hook installation or approval.
+//! Passive normalization and pure installation previews. No execution or approval.
+pub mod install_plan;
 use agentbell_domain::event::{Agent, EventKind, Id, SessionKey, Source};
 use serde::Deserialize;
 use std::io::{self, Read};
