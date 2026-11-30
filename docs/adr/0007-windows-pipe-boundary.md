@@ -7,3 +7,5 @@ The DACL grants generic read and write for compatibility with Tokio clients. Win
 The primitive is unwired from the desktop. The production path still needs a shutdown-aware accept loop and protected credential selection. Connection authentication must precede event transmission. The Windows CI fixture covers same-user exchange, duplicate bind rejection and rebinding after both handles are dropped. Cross-account and remote acceptance require separate runtime evidence.
 
 Microsoft API references for review include [named pipe security](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) and [GetTokenInformation](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation).
+
+The single-connection accept helper can cancel pending connection or handshake I/O by dropping the endpoint. Successful authentication transfers ownership to the caller. The production loop must still choose how to drain active storage and receipt work during shutdown.

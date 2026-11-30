@@ -46,3 +46,7 @@ The authenticated exchange uses the explicit current-user DACL. A second bind mu
 ## Current implementation
 
 The same-user exchange now uses authenticate_peer. The anonymous client case exercises rejection against a real pipe. The DPAPI test decrypts a synthetic random root and rejects a truncated blob and a zero root.
+
+## Acceptance cancellation
+
+The existing real-pipe exchange now enters through `accept_authenticated`. A second test lets the accept start without a client, signals shutdown, and binds the same name to verify the pending endpoint was released.

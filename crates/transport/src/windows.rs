@@ -1,7 +1,7 @@
 //! Client-side local pipe I/O. The listener must authorize the OS peer before
 //! accepting the handshake. Callers supply the selected integration root.
 use crate::{async_connection, client::Receipt, handshake, keys::DirectionalKeys, windows_boundary};
-use std::io;
+use std::{future::Future, io};
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer};
 
 fn pipe_path(instance: &str) -> io::Result<String> {
@@ -32,6 +32,24 @@ pub async fn exchange(instance: &str, root: &[u8; 32], body: &[u8]) -> io::Resul
 /// Complete OS peer authorization and mutual authentication before reading any event.
 pub async fn authenticate_peer(pipe: &mut NamedPipeServer, root: &[u8; 32]) -> io::Result<DirectionalKeys> {
     handshake::server_checked(pipe, root, windows_boundary::authorize_peer).await
+}
+
+/// Wait for one connection and authenticate it, or drop the endpoint on shutdown.
+pub async fn accept_authenticated(
+    mut pipe: NamedPipeServer,
+    root: &[u8; 32],
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<Option<(NamedPipeServer, DirectionalKeys)>> {
+    let authenticate = async {
+        pipe.connect().await?;
+        authenticate_peer(&mut pipe, root).await
+    };
+    let keys = tokio::select! {
+        biased;
+        () = shutdown => return Ok(None),
+        result = authenticate => result?,
+    };
+    Ok(Some((pipe, keys)))
 }
 
 /// Wrap a root with user-scoped DPAPI for protected credential storage.

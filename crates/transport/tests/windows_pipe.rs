@@ -42,12 +42,12 @@ async fn authenticated_exchange_persists_one_event() {
     for byte in &nonce().unwrap()[..16] {
         write!(&mut instance, "{byte:02x}").unwrap();
     }
-    let mut pipe = windows::bind_local(&instance).unwrap();
+    let pipe = windows::bind_local(&instance).unwrap();
     assert!(windows::bind_local(&instance).is_err());
     let root = nonce().unwrap();
     let server = async {
-        pipe.connect().await.unwrap();
-        let keys = windows::authenticate_peer(&mut pipe, &root).await.unwrap();
+        let (pipe, keys) = windows::accept_authenticated(pipe, &root, std::future::pending())
+            .await.unwrap().unwrap();
         let connection = AuthorizedConnection::new(*keys.request, *keys.response, Agent::Codex, Source::Cli).unwrap();
         let store = Store::open(Path::new(":memory:")).unwrap();
         async_connection::serve(pipe, connection, store).await.unwrap()
@@ -93,4 +93,22 @@ async fn peer_authorization_rejects_anonymous_client() {
         assert!(handshake::client(&mut client, &root).await.is_err());
     };
     timeout(Duration::from_secs(5), async { tokio::join!(server, client); }).await.unwrap();
+}
+
+#[tokio::test]
+async fn shutdown_cancels_accept_and_releases_endpoint() {
+    use agentbell_transport::windows;
+    let mut instance = String::new();
+    for byte in &nonce().unwrap()[..16] {
+        write!(&mut instance, "{byte:02x}").unwrap();
+    }
+    let pipe = windows::bind_local(&instance).unwrap();
+    let root = nonce().unwrap();
+    let shutdown = async {
+        tokio::task::yield_now().await;
+    };
+    let result = timeout(Duration::from_secs(5), windows::accept_authenticated(pipe, &root, shutdown))
+        .await.unwrap().unwrap();
+    assert!(result.is_none());
+    windows::bind_local(&instance).unwrap();
 }

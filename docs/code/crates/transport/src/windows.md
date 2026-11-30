@@ -46,3 +46,7 @@ pipe_path validates the 32-character instance once for both callers. bind_local 
 ## Current implementation
 
 authenticate_peer verifies the OS user after the bounded client hello and before server proof. The client explicitly requests identification-only QoS. The DPAPI wrappers encrypt and decrypt a caller-owned root for the current account. Persistence and rotation remain a caller responsibility.
+
+## Shutdown-aware accept
+
+`accept_authenticated` owns the endpoint while it waits for a connection and performs the bounded handshake. The biased select gives a ready shutdown signal priority. Shutdown returns an empty result and releases the endpoint. On success the caller receives the pipe and fresh keys. This function tackles the accept and handshake phase. After handoff, the caller controls storage and receipt completion.
