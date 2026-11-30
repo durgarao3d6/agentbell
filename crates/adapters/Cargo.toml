@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 agentbell-domain = { path = "../domain" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 
 [lints.rust]
 unsafe_code = "forbid"

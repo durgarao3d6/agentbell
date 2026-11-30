@@ -184,3 +184,26 @@ fn commands_reject_shell_expansion_relative_paths_and_other_executables() {
         Err(PlanError::InvalidInstance)
     ));
 }
+
+#[test]
+fn unrelated_numbers_and_hook_groups_retain_exact_json_tokens() {
+    let unrelated = r#"{ "precise": 0.12345678901234567890123456789, "large": 18446744073709551616123, "negative_zero": -0, "escaped": "\u0061" }"#;
+    let group = r#"{ "hooks": [{"type":"command","command":"existing","custom":1.2345678901234567890123456789}] }"#;
+    for target in [
+        Target::CodexCli,
+        Target::AntigravityCli,
+        Target::AntigravityDesktop,
+    ] {
+        let original = format!(r#"{{"unrelated":{unrelated},"hooks":{{"Stop":[{group}]}}}}"#);
+        let plan = InstallPlan::new(Some(original.as_bytes()), target, INSTANCE, EXE).unwrap();
+        let preview = std::str::from_utf8(plan.preview()).unwrap();
+        assert!(preview.contains(unrelated));
+        assert!(preview.contains(group));
+        assert!(plan.rollback(Some(plan.preview())).unwrap() == Some(original.as_bytes()));
+        assert!(
+            !InstallPlan::new(Some(plan.preview()), target, INSTANCE, EXE)
+                .unwrap()
+                .changes()
+        );
+    }
+}

@@ -27,7 +27,7 @@ original returns bytes for a future backup, preserving None for an absent file. 
 
 has_command recognizes matching command and commandWindows handlers. executable_path accepts a deliberately limited drive-absolute path ending in agentbell-hook.exe, normalizes slashes, and rejects whitespace, shell expansion/metacharacters, relative components and Windows device names. Paths needing quoting remain unsupported until a reviewed launcher exists.
 
-parse enforces the input cap. Unique and its visitor recursively decode JSON scalars, arrays and objects while rejecting duplicate members at every depth. Serde's nesting limit remains enabled. Standard serde_json number representation applies; this is not a lossless text editor.
+parse enforces the input cap. Unique and its visitor recursively decode JSON scalars, arrays and objects while rejecting duplicate members at every depth. Serde's nesting limit remains enabled. This Value representation is used for validation and shape inspection, not to re-emit untouched user values. preserve_existing_values reads the already-validated document into raw JSON subtrees. For Codex it appends generated groups while retaining the exact existing group tokens and other hook properties; for Antigravity it adds only the new named definition. Existing scalar precision and escaping survive. Changed object containers may be reformatted, so this is not a byte-for-byte text editor.
 
 ## 8. Alternatives and trade-offs
 Blindly replacing hooks loses unrelated automation. Appending on every install creates duplicate delivery. A marker injected into undocumented vendor schema could be ignored or rejected. Exact structural matching avoids that assumption for Codex; Antigravity has a documented named-definition boundary.
@@ -46,3 +46,5 @@ Verified on 2026-11-30: [Codex hooks](https://learn.chatgpt.com/docs/hooks), con
 
 ## 13. Self-assessment
 Explain why an absent file differs from an empty object, why idempotence needs ownership rules, and what a pure plan cannot guarantee about disk writes. Implement conflict detection independently and justify every unsupported path case.
+
+The preservation pass is bounded by the same one-megabyte input/output limits. The recursive duplicate-key and nesting checks run first; raw subtree decoding does not bypass them. Numeric values outside the validation parser's supported range fail closed instead of being silently rewritten. Existing groups are emitted from RawValue, while only newly generated groups use ordinary Value serialization.

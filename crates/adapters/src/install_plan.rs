@@ -3,8 +3,12 @@ use serde::{
     de::{self, MapAccess, SeqAccess, Visitor},
     Deserialize, Deserializer,
 };
-use serde_json::{json, Map, Value};
-use std::fmt;
+use serde_json::{
+    json,
+    value::{to_raw_value, RawValue},
+    Map, Value,
+};
+use std::{collections::BTreeMap, fmt};
 
 pub const MAX_CONFIG_BYTES: usize = 1024 * 1024;
 
@@ -131,8 +135,7 @@ impl InstallPlan {
             }
         }
         let after = if changed {
-            let mut bytes =
-                serde_json::to_vec_pretty(&document).map_err(|_| PlanError::InvalidJson)?;
+            let mut bytes = preserve_existing_values(current, target, &document)?;
             bytes.push(b'\n');
             if bytes.len() > MAX_CONFIG_BYTES {
                 return Err(PlanError::Oversized);
@@ -175,6 +178,59 @@ impl InstallPlan {
         }
         Ok(self.original())
     }
+}
+
+// Validation uses Value for schema inspection; emission keeps untouched raw JSON
+// values so parsing a high-precision number cannot silently round user settings.
+fn preserve_existing_values(
+    current: Option<&[u8]>,
+    target: Target,
+    proposed: &Value,
+) -> Result<Vec<u8>, PlanError> {
+    type Object = BTreeMap<String, Box<RawValue>>;
+    let mut original: Object = match current {
+        Some(bytes) => serde_json::from_slice(bytes).map_err(|_| PlanError::InvalidJson)?,
+        None => Object::new(),
+    };
+    if matches!(target, Target::CodexCli) {
+        let mut hooks: Object = match original.get("hooks") {
+            Some(raw) => serde_json::from_str(raw.get()).map_err(|_| PlanError::InvalidShape)?,
+            None => Object::new(),
+        };
+        for event in target.hooks() {
+            let mut groups: Vec<Box<RawValue>> = match hooks.get(*event) {
+                Some(raw) => {
+                    serde_json::from_str(raw.get()).map_err(|_| PlanError::InvalidShape)?
+                }
+                None => Vec::new(),
+            };
+            let proposed_groups = proposed["hooks"][*event]
+                .as_array()
+                .ok_or(PlanError::InvalidShape)?;
+            if groups.len() < proposed_groups.len() {
+                for group in &proposed_groups[groups.len()..] {
+                    groups.push(to_raw_value(group).map_err(|_| PlanError::InvalidJson)?);
+                }
+                hooks.insert(
+                    (*event).to_owned(),
+                    to_raw_value(&groups).map_err(|_| PlanError::InvalidJson)?,
+                );
+            }
+        }
+        original.insert(
+            "hooks".to_owned(),
+            to_raw_value(&hooks).map_err(|_| PlanError::InvalidJson)?,
+        );
+    }
+    for (key, value) in proposed.as_object().ok_or(PlanError::InvalidShape)? {
+        if !original.contains_key(key) {
+            original.insert(
+                key.clone(),
+                to_raw_value(value).map_err(|_| PlanError::InvalidJson)?,
+            );
+        }
+    }
+    serde_json::to_vec_pretty(&original).map_err(|_| PlanError::InvalidJson)
 }
 
 fn has_command(group: &Value, command: &str) -> bool {
