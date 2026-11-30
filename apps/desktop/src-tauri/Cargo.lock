@@ -32,6 +32,7 @@ version = "0.1.0"
 dependencies = [
  "agentbell-dashboard",
  "agentbell-persistence",
+ "serde",
  "tauri",
  "tauri-build",
 ]

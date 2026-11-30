@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NotificationSettings } from './notification-settings';
 import { Pulse } from './pulse';
 import { loadSnapshot, sessionKey, statusLabel, type Snapshot } from './sessions';
 
@@ -86,6 +87,7 @@ export function Workspace() {
           <p className="empty">Select a recorded session to inspect its latest signal.</p>}
       </section>
     </div>
+    <NotificationSettings />
     {pulseOpen && <Pulse sessions={sessions} stale={error} available={snapshot !== null} onClose={()=>{setPulseOpen(false); pulseButton.current?.focus();}} onSelect={key=>{setQuery(''); setSelected(key); setPulseOpen(false); pulseButton.current?.focus();}} />}
     <footer>Local session history · Refreshes every 5s while visible <span>Voice disabled</span></footer>
   </main>;

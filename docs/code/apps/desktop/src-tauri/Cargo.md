@@ -3,3 +3,7 @@ Prerequisites: Cargo, Tauri and Windows MSVC. The nested workspace isolates WebV
 
 ## Tray feature
 The Tauri tray-icon feature enables native notification-area menus without adding frontend capabilities.
+
+## Current implementation
+
+Serde derives the typed boundary for notification commands. The desktop lockfile records the direct dependency already used by Tauri.

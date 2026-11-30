@@ -15,3 +15,7 @@ The setup callback installs the native tray before the event loop begins. Failur
 
 ## Glance command scope
 The main snapshot command checks the invoking window label. A shared private snapshot reader supports the summary-only Glance command.
+
+## Current implementation
+
+with_store centralizes the local journal path and worker boundary. It opens SQLite on the blocking pool, then runs the supplied typed operation. The Tauri handler registers the two Workspace settings commands beside the existing dashboard handlers.

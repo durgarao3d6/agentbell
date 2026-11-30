@@ -18,3 +18,7 @@ Workspace now polls the local snapshot every five seconds while the document is 
 
 ## Pulse integration
 Ctrl+K opens an in-app native modal. Workspace owns selection and clears the search filter when inspecting a Pulse item. The trigger receives focus on dismissal. This is not a system-wide shortcut.
+
+## Current implementation
+
+Workspace mounts the native notification preference section after the session panes. It remains independent of snapshot state and does not imply delivery is enabled.

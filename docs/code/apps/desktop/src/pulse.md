@@ -26,3 +26,7 @@ References not independently verified.
 
 ## Self-assessment
 Why does Pulse not call agent APIs? How does the modal preserve the distinction between an observed stop and task success?
+
+## Current implementation
+
+The close and select callbacks first close the native dialog, removing modal inertness, then let Workspace restore focus to its Pulse button. Escape routes through the same close action.
