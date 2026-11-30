@@ -61,3 +61,23 @@ pub fn protect_root(root: &[u8; 32]) -> io::Result<Vec<u8>> {
 pub fn unprotect_root(protected: &[u8]) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
     windows_boundary::unprotect_root(protected)
 }
+
+/// Read a bounded DPAPI blob from a trusted local installation path.
+/// The provisioning caller must set and validate the installation ACL.
+pub fn load_protected_root(path: &std::path::Path) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
+    use std::io::Read;
+    use std::path::{Component, Prefix};
+
+    if !path.is_absolute() || !matches!(path.components().next(),
+        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    ) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "credential path must be drive-absolute"));
+    }
+    let mut blob = Vec::new();
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "credential must be a file"));
+    }
+    file.take(4097).read_to_end(&mut blob)?;
+    unprotect_root(&blob)
+}

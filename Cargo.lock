@@ -76,6 +76,7 @@ dependencies = [
 name = "agentbell-transport"
 version = "0.1.0"
 dependencies = [
+ "agentbell-adapters",
  "agentbell-application",
  "agentbell-domain",
  "agentbell-persistence",

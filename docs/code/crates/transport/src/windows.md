@@ -50,3 +50,7 @@ authenticate_peer verifies the OS user after the bounded client hello and before
 ## Shutdown-aware accept
 
 `accept_authenticated` owns the endpoint while it waits for a connection and performs the bounded handshake. The biased select gives a ready shutdown signal priority. Shutdown returns an empty result and releases the endpoint. On success the caller receives the pipe and fresh keys. This function tackles the accept and handshake phase. After handoff, the caller controls storage and receipt completion.
+
+## Provisioned credential input
+
+`load_protected_root` accepts a drive-absolute Windows path, checks the opened handle refers to a file, reads at most 4,097 bytes and hands the blob to the DPAPI size and format checks. The helper expects an installation-controlled directory. Drive-absolute syntax alone is not an ACL, local-media, or reparse-point check.

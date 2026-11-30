@@ -42,3 +42,7 @@ Explain why the DACL and handshake solve different problems and how the handle l
 ## Current implementation
 
 Windows API feature flags expose named-pipe peer impersonation and DPAPI through the existing windows-sys dependency.
+
+## Hook executable dependencies
+
+The direct adapter dependency lets the hook binary minimize bounded input before building an authenticated request. Cargo auto-discovers the `agentbell-hook` binary under src/bin.
