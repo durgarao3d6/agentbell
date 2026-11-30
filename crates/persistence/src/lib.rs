@@ -24,6 +24,13 @@ impl From<rusqlite::Error> for StoreError {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome { Recorded, Duplicate }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct NotificationBatch {
+    pub input: u32,
+    pub errors: u32,
+    pub stops: u32,
+}
+
 pub struct Store { connection: Connection }
 
 fn agent_code(a: Agent) -> i64 {
@@ -57,8 +64,12 @@ impl Store {
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         match version {
-            0 => tx.execute_batch(include_str!("schema.sql"))?,
-            1 => (),
+            0 => {
+                tx.execute_batch(include_str!("schema.sql"))?;
+                tx.execute_batch(include_str!("notification_cursor.sql"))?;
+            }
+            1 => tx.execute_batch(include_str!("notification_cursor.sql"))?,
+            2 => (),
             _ => return Err(StoreError::UnsupportedSchema),
         }
         tx.commit()?;
@@ -92,6 +103,36 @@ impl Store {
         Ok(Outcome::Recorded)
     }
 
+    /// Claim one aggregate batch before delivery. A crash after commit may lose
+    /// the batch. The first claim silently baselines the existing journal.
+    pub fn claim_notification_batch(&mut self) -> Result<NotificationBatch, StoreError> {
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let cursor = tx.query_row(
+            "SELECT sequence FROM notification_cursor WHERE id=1", [], |row| row.get::<_, i64>(0),
+        ).optional()?;
+        let Some(cursor) = cursor else {
+            tx.execute(
+                "INSERT INTO notification_cursor(id, sequence) SELECT 1, COALESCE(MAX(sequence), 0) FROM events", [],
+            )?;
+            tx.commit()?;
+            return Ok(NotificationBatch::default());
+        };
+        let (last, batch) = tx.query_row(
+            "SELECT COALESCE(MAX(sequence), ?1), COUNT(CASE WHEN kind=4 THEN 1 END),
+                    COUNT(CASE WHEN kind=5 THEN 1 END), COUNT(CASE WHEN kind=3 THEN 1 END)
+             FROM (SELECT sequence, kind FROM events WHERE sequence>?1 ORDER BY sequence LIMIT 128)",
+            [cursor],
+            |row| Ok((row.get::<_, i64>(0)?, NotificationBatch {
+                input: row.get(1)?, errors: row.get(2)?, stops: row.get(3)?,
+            })),
+        )?;
+        if last != cursor {
+            tx.execute("UPDATE notification_cursor SET sequence=?1 WHERE id=1", [last])?;
+        }
+        tx.commit()?;
+        Ok(batch)
+    }
+
     /// Replay a bounded journal using the same domain reducer as in-memory ingestion.
     pub fn sessions(&self) -> Result<Vec<Session>, StoreError> {
         let mut stmt = self.connection.prepare("SELECT agent,source,kind,session_id,event_id,sequence FROM events ORDER BY sequence LIMIT 10001")?;
@@ -117,6 +158,36 @@ mod tests {
     fn observation(kind: EventKind) -> Observation {
         Observation { key: SessionKey { agent: Agent::Codex, source: Source::Cli, id: Id::parse("s1").unwrap() }, kind }
     }
+    #[test]
+    fn notification_cursor_migrates_baselines_and_survives_reopen() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(include_str!("schema.sql")).unwrap();
+        connection.execute("INSERT INTO events(agent,source,session_id,event_id,kind) VALUES (2,2,'s1','historical',4)", []).unwrap();
+        let mut store = Store::initialize(connection).unwrap();
+        assert_eq!(store.claim_notification_batch().unwrap(), NotificationBatch::default());
+        for (id, kind) in [("input", EventKind::InputRequested), ("stop", EventKind::TurnFinished), ("start", EventKind::TurnStarted)] {
+            store.record(&Id::parse(id).unwrap(), &observation(kind)).unwrap();
+        }
+        assert_eq!(store.claim_notification_batch().unwrap(), NotificationBatch { input: 1, stops: 1, errors: 0 });
+        let mut reopened = Store::initialize(store.connection).unwrap();
+        assert_eq!(reopened.claim_notification_batch().unwrap(), NotificationBatch::default());
+    }
+
+    #[test]
+    fn notification_claim_is_bounded_and_deduplicates_retries() {
+        let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        assert_eq!(store.claim_notification_batch().unwrap(), NotificationBatch::default());
+        let item = observation(EventKind::ErrorReported);
+        for index in 0..129 {
+            let id = Id::parse(&format!("error-{index}")).unwrap();
+            assert_eq!(store.record(&id, &item).unwrap(), Outcome::Recorded);
+            assert_eq!(store.record(&id, &item).unwrap(), Outcome::Duplicate);
+        }
+        assert_eq!(store.claim_notification_batch().unwrap().errors, 128);
+        assert_eq!(store.claim_notification_batch().unwrap().errors, 1);
+        assert_eq!(store.claim_notification_batch().unwrap(), NotificationBatch::default());
+    }
+
     #[test]
     fn records_deduplicates_and_replays() {
         let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();

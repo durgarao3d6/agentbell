@@ -21,3 +21,7 @@ GoF, Design Patterns (Adapter); https://alistair.cockburn.us/hexagonal-architect
 ## Current implementation
 
 codex_cli_request reads through a Take adapter capped at one byte above the payload limit and reuses the Codex normalizer for configured CLI hooks. It returns None for ignored events and serializes only the validated session ID, configured hook and caller-selected delivery ID. Keep the same generated delivery ID across retries. The test checks minimal JSON, hook mismatch and oversized streams. Run cargo test -p agentbell-adapters --locked. Exercise: implement an independent reader that distinguishes an exactly full payload from an oversized stream.
+
+## Current implementation
+
+antigravity_request admits documented Desktop and CLI sources selected by its caller. hook_request caps the read, applies the existing vendor-specific schema, and emits a minimal envelope with the stable delivery ID. Antigravity sends only conversationId inside payload. The fixture verifies ignored PostInvocation and VS Code, oversized input, and removal of private fields. See the suggested [official hooks reference](https://antigravity.google/docs/hooks), fetched successfully and checked for event and field names. Live versions still need verification.

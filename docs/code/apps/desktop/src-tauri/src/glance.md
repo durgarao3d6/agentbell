@@ -14,3 +14,7 @@ Verify tray launch, native close, no focus theft, no duplicate windows, summary-
 
 ## Reference
 https://v2.tauri.app/learn/ (not independently verified).
+
+## Current implementation
+
+show loads the shared index.html for a new Glance window. The React entry point selects the view by the native label. Existing windows are shown again. The glance_summary label check continues to guard the aggregate-only command.

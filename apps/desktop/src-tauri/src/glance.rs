@@ -5,7 +5,7 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("glance") {
         return window.show();
     }
-    WebviewWindowBuilder::new(app, "glance", WebviewUrl::App("index.html#glance".into()))
+    WebviewWindowBuilder::new(app, "glance", WebviewUrl::App("index.html".into()))
         .title("AgentBell Glance")
         .inner_size(360.0, 140.0)
         .resizable(false)

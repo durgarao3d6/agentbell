@@ -77,19 +77,44 @@ pub fn normalize(
 
 /// Read a bounded Codex CLI hook and serialize only fields accepted by the receiver.
 pub fn codex_cli_request(
-    mut input: impl Read,
+    input: impl Read,
+    hook: &str,
+    delivery: &Id,
+) -> io::Result<Option<Vec<u8>>> {
+    hook_request(input, Agent::Codex, Source::Cli, hook, delivery)
+}
+
+/// Read an Antigravity hook using the configured source and hook name.
+pub fn antigravity_request(
+    input: impl Read,
+    source: Source,
+    hook: &str,
+    delivery: &Id,
+) -> io::Result<Option<Vec<u8>>> {
+    if !matches!(source, Source::Desktop | Source::Cli) {
+        return Ok(None);
+    }
+    hook_request(input, Agent::Antigravity, source, hook, delivery)
+}
+
+fn hook_request(
+    input: impl Read,
+    agent: Agent,
+    source: Source,
     hook: &str,
     delivery: &Id,
 ) -> io::Result<Option<Vec<u8>>> {
     let mut payload = Vec::new();
-    input.by_ref().take((MAX_PAYLOAD_BYTES + 1) as u64).read_to_end(&mut payload)?;
-    let observation = normalize(Agent::Codex, Source::Cli, hook, &payload)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid Codex hook payload"))?;
+    input.take((MAX_PAYLOAD_BYTES + 1) as u64).read_to_end(&mut payload)?;
+    let observation = normalize(agent, source, hook, &payload)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid hook payload"))?;
     let Some(observation) = observation else { return Ok(None) };
-    let minimal = serde_json::json!({
-        "session_id": observation.key.id.as_str(),
-        "hook_event_name": hook
-    });
+    let session_id = observation.key.id.as_str();
+    let minimal = match agent {
+        Agent::Codex => serde_json::json!({"session_id": session_id, "hook_event_name": hook}),
+        Agent::Antigravity => serde_json::json!({"conversationId": session_id}),
+        Agent::Claude => return Ok(None),
+    };
     Ok(Some(serde_json::to_vec(&serde_json::json!({
         "delivery_id": delivery.as_str(),
         "hook": hook,
@@ -100,6 +125,20 @@ pub fn codex_cli_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_request_is_minimal_and_ignores_unmapped_hooks() {
+        let delivery = Id::parse("event-2").unwrap();
+        let raw = br#"{"conversationId":"c1","prompt":"private","cwd":"private"}"#;
+        let request = antigravity_request(&raw[..], Source::Desktop, "Stop", &delivery).unwrap().unwrap();
+        let decoded: serde_json::Value = serde_json::from_slice(&request).unwrap();
+        assert_eq!(decoded["delivery_id"], "event-2");
+        let payload: serde_json::Value = serde_json::from_str(decoded["payload"].as_str().unwrap()).unwrap();
+        assert_eq!(payload, serde_json::json!({"conversationId":"c1"}));
+        assert!(antigravity_request(&raw[..], Source::Cli, "PostInvocation", &delivery).unwrap().is_none());
+        assert!(antigravity_request(&raw[..], Source::VsCode, "Stop", &delivery).unwrap().is_none());
+        assert!(antigravity_request(io::repeat(b'x'), Source::Desktop, "Stop", &delivery).is_err());
+    }
 
     #[test]
     fn codex_request_excludes_private_fields_and_bounds_input() {
