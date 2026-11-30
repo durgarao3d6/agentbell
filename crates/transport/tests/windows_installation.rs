@@ -48,7 +48,7 @@ fn plan(before: Option<&[u8]>) -> InstallPlan {
 
 fn acl(path: &std::path::Path, private: bool) -> Vec<u8> {
     let script = if private {
-        "$a = Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH; $s = [Security.Principal.WindowsIdentity]::GetCurrent().User; $r = @($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); if (-not $a.AreAccessRulesProtected -or $r.Count -ne 1 -or $r[0].IdentityReference -ne $s -or $r[0].AccessControlType -ne 'Allow' -or $r[0].FileSystemRights -ne 'FullControl') { exit 1 }"
+        "$a = Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH; $s = [Security.Principal.WindowsIdentity]::GetCurrent().User; $r = @($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); if (-not $a.AreAccessRulesProtected) { exit 11 }; if ($r.Count -ne 1) { exit 12 }; if (-not $r[0].IdentityReference.Equals($s)) { exit 13 }; if ($r[0].AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { exit 14 }; if ($r[0].FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl) { exit 15 }"
     } else {
         "(Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)"
     };
@@ -57,7 +57,12 @@ fn acl(path: &std::path::Path, private: bool) -> Vec<u8> {
         .env("AGENTBELL_TEST_CONFIG_PATH", path)
         .output()
         .unwrap();
-    assert!(output.status.success(), "ACL verification failed");
+    assert!(
+        output.status.success(),
+        "ACL verification failed at check {:?}: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr[..output.stderr.len().min(1024)])
+    );
     output.stdout
 }
 

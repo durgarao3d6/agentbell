@@ -44,3 +44,5 @@ The implementation guide links the Windows API pages reviewed for this change. S
 
 ## 13. Self-assessment
 Explain which tests establish native file behavior and which acceptance gaps remain: non-cooperating editor races, power loss, full desktop consent flow and actual vendor hook loading.
+
+ACL assertions use explicit SecurityIdentifier.Equals and typed access/right enums. Fixed exit stages distinguish protection, rule count, identity, allow/deny and rights mismatches. Bounded stderr from this fixed metadata-only script is included for test diagnosis; configuration contents are never read by the script.
