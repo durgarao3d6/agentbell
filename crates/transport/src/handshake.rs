@@ -128,6 +128,82 @@ mod tests {
         assert!(verify(&[7; 32], &[1; 32], &[2; 32], b"server", &tag).is_err());
     }
     #[tokio::test]
+    async fn invalid_version_is_rejected_before_peer_authorization() {
+        for version in [0, 2, u8::MAX] {
+            let (mut peer, mut listener) = tokio::io::duplex(256);
+            peer.write_u8(version).await.unwrap();
+            let error = server_checked(&mut listener, &[7; 32], |_| {
+                panic!("invalid version reached OS authorization")
+            })
+            .await
+            .err()
+            .unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[tokio::test]
+    async fn incomplete_hello_and_proof_cannot_authenticate() {
+        for hello in [vec![], vec![VERSION], vec![VERSION; 32]] {
+            let (mut peer, mut listener) = tokio::io::duplex(256);
+            peer.write_all(&hello).await.unwrap();
+            peer.shutdown().await.unwrap();
+            assert_eq!(
+                server(&mut listener, &[7; 32]).await.err().unwrap().kind(),
+                io::ErrorKind::UnexpectedEof
+            );
+        }
+        reject_final_proof("truncated").await;
+    }
+
+    #[tokio::test]
+    async fn reflected_and_old_transcript_proofs_cannot_authenticate() {
+        reject_final_proof("reflected").await;
+        reject_final_proof("replayed").await;
+    }
+
+    async fn reject_final_proof(case: &str) {
+        let (mut peer, mut listener) = tokio::io::duplex(256);
+        let root = [7; 32];
+        let c = [1; 32];
+        let attempt = async {
+            peer.write_u8(VERSION).await.unwrap();
+            peer.write_all(&c).await.unwrap();
+            let mut s = [0; 32];
+            let mut server_tag = [0; 32];
+            peer.read_exact(&mut s).await.unwrap();
+            peer.read_exact(&mut server_tag).await.unwrap();
+            verify(&root, &c, &s, b"server", &server_tag).unwrap();
+            let tag = match case {
+                "reflected" => server_tag,
+                "replayed" => {
+                    let old_server = [2; 32];
+                    assert_ne!(s, old_server);
+                    proof(&root, &c, &old_server, b"client")
+                        .finalize()
+                        .into_bytes()
+                        .into()
+                }
+                "truncated" => proof(&root, &c, &s, b"client")
+                    .finalize()
+                    .into_bytes()
+                    .into(),
+                _ => unreachable!(),
+            };
+            let length = if case == "truncated" { 31 } else { 32 };
+            peer.write_all(&tag[..length]).await.unwrap();
+            peer.shutdown().await.unwrap();
+        };
+        let ((), result) = tokio::join!(attempt, server(&mut listener, &root));
+        let expected = if case == "truncated" {
+            io::ErrorKind::UnexpectedEof
+        } else {
+            io::ErrorKind::PermissionDenied
+        };
+        assert_eq!(result.err().unwrap().kind(), expected);
+    }
+
+    #[tokio::test]
     async fn stalled_peer_rejected() {
         let (_a, mut b) = tokio::io::duplex(256);
         assert_eq!(
