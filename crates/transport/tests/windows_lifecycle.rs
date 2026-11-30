@@ -220,3 +220,108 @@ async fn dropping_controller_drains_and_releases_its_endpoint() {
     released(&fixture.instance).await;
     assert!(Integration::CodexCli.load(&fixture.instance).is_ok());
 }
+
+#[tokio::test]
+async fn malformed_authenticated_frames_do_not_persist_and_listener_recovers() {
+    for invalid in ["oversized", "forged", "truncated"] {
+        let fixture = Fixture::new();
+        let root = Integration::CodexCli.load(&fixture.instance).unwrap();
+        let listener = fixture.start().await;
+        let mut peer = ClientOptions::new()
+            .security_qos_flags(0x0011_0000)
+            .open(format!(r"\\.\pipe\AgentBell-{}", fixture.instance))
+            .unwrap();
+        let keys = handshake::client(&mut peer, &root).await.unwrap();
+        let (mut frame, _) = client::prepare(*keys.request, *keys.response, EVENT).unwrap();
+        match invalid {
+            "oversized" => {
+                peer.write_u32(u32::MAX).await.unwrap();
+            }
+            "forged" => {
+                *frame.last_mut().unwrap() ^= 1;
+                peer.write_u32(frame.len() as u32).await.unwrap();
+                peer.write_all(&frame).await.unwrap();
+            }
+            _ => {
+                peer.write_u32(frame.len() as u32).await.unwrap();
+                peer.write_all(&frame[..frame.len() / 2]).await.unwrap();
+            }
+        }
+        if invalid != "truncated" {
+            let result = timeout(Duration::from_secs(5), peer.read(&mut [0]))
+                .await
+                .unwrap();
+            assert!(matches!(result, Ok(0)) || result.is_err());
+        }
+        drop(peer);
+        assert_eq!(
+            exchange(&fixture.instance, &root).await.unwrap(),
+            Receipt::Recorded
+        );
+        listener.shutdown().await.unwrap();
+        let sessions = Store::open(&fixture.journal()).unwrap().sessions().unwrap();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].sequence(), 1);
+    }
+}
+
+#[tokio::test]
+async fn stalled_authenticated_client_times_out_and_cannot_exceed_capacity() {
+    let fixture = Fixture::new();
+    let root = Integration::CodexCli.load(&fixture.instance).unwrap();
+    let listener = fixture.start().await;
+    let path = format!(r"\\.\pipe\AgentBell-{}", fixture.instance);
+    let mut peer = ClientOptions::new()
+        .security_qos_flags(0x0011_0000)
+        .open(&path)
+        .unwrap();
+    handshake::client(&mut peer, &root).await.unwrap();
+    assert_eq!(
+        ClientOptions::new().open(&path).unwrap_err().raw_os_error(),
+        Some(231)
+    );
+    let result = timeout(Duration::from_secs(6), peer.read(&mut [0]))
+        .await
+        .unwrap();
+    assert!(matches!(result, Ok(0)) || result.is_err());
+    drop(peer);
+    assert_eq!(
+        exchange(&fixture.instance, &root).await.unwrap(),
+        Receipt::Recorded
+    );
+    listener.shutdown().await.unwrap();
+    assert_eq!(
+        Store::open(&fixture.journal()).unwrap().sessions().unwrap()[0].sequence(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn restart_discards_a_peer_stalled_before_its_final_proof() {
+    let fixture = Fixture::new();
+    let root = Integration::CodexCli.load(&fixture.instance).unwrap();
+    let listener = fixture.start().await;
+    let mut peer = ClientOptions::new()
+        .security_qos_flags(0x0011_0000)
+        .open(format!(r"\\.\pipe\AgentBell-{}", fixture.instance))
+        .unwrap();
+    peer.write_u8(1).await.unwrap();
+    peer.write_all(&nonce().unwrap()).await.unwrap();
+    timeout(Duration::from_secs(5), peer.read_exact(&mut [0; 64]))
+        .await
+        .unwrap()
+        .unwrap();
+    // Receiving the server proof establishes that OS authorization ran. Withhold
+    // our final proof, then restart before the handshake deadline elapses.
+    timeout(Duration::from_secs(2), listener.restart())
+        .await
+        .unwrap()
+        .unwrap();
+    drop(peer);
+    assert!(!fixture.journal().exists());
+    assert_eq!(
+        exchange(&fixture.instance, &root).await.unwrap(),
+        Receipt::Recorded
+    );
+    listener.shutdown().await.unwrap();
+}

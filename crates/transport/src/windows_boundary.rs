@@ -141,6 +141,72 @@ pub(super) fn authorize_peer(pipe: &NamedPipeServer) -> io::Result<()> {
 
 const MAX_PROTECTED_ROOT: usize = 4096;
 
+// Credential Manager can lose changes to distinct entries when writes/deletes
+// overlap. All AgentBell processes for this account use the same OS mutex.
+struct VaultLock {
+    handle: OwnedHandle,
+    // Windows mutex ownership belongs to a thread. Never move this guard across
+    // threads or an await point, even though the underlying handle is Send.
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+impl Drop for VaultLock {
+    fn drop(&mut self) {
+        // SAFETY: Construction follows a successful wait on this same thread.
+        if unsafe { windows_sys::Win32::System::Threading::ReleaseMutex(self.handle.as_raw_handle()) } == 0 {
+            std::process::abort();
+        }
+    }
+}
+
+fn vault_lock() -> io::Result<VaultLock> {
+    use windows_sys::Win32::{
+        Foundation::{WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::Threading::{CreateMutexExW, WaitForSingleObject, MUTEX_MODIFY_STATE, SYNCHRONIZATION_SYNCHRONIZE},
+    };
+    match thread_token() {
+        Err(error) if error.raw_os_error() == Some(ERROR_NO_TOKEN as i32) => {},
+        Err(error) => return Err(error),
+        Ok(_) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "credential access while impersonating")),
+    }
+    let sid = process_user_sid()?;
+    let mut name: Vec<u16> = "Global\\AgentBell-Vault-v1-".encode_utf16().collect();
+    name.extend_from_slice(&sid);
+    name.push(0);
+    let mut sddl: Vec<u16> = "D:P(A;;0x00100001;;;".encode_utf16().collect();
+    sddl.extend_from_slice(&sid);
+    sddl.extend([')' as u16, 0]);
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: Both strings are bounded, NUL-terminated; the output is writable.
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut descriptor, ptr::null_mut()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _descriptor = LocalAllocation(descriptor);
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor,
+        bInheritHandle: 0,
+    };
+    // SAFETY: Attributes, descriptor and name remain live through this call.
+    let handle = unsafe { CreateMutexExW(&attributes, name.as_ptr(), 0, MUTEX_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE) };
+    if handle.is_null() { return Err(io::Error::last_os_error()); }
+    // SAFETY: Successful creation transfers one owned handle to us.
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    // SAFETY: The handle stays open for the entire bounded wait.
+    match unsafe { WaitForSingleObject(handle.as_raw_handle(), 1_000) } {
+        WAIT_OBJECT_0 => Ok(VaultLock { handle, _thread: std::marker::PhantomData }),
+        WAIT_ABANDONED => {
+            // An abandoned wait also transfers ownership. Release it but reject
+            // this operation; do not assume the previous mutation completed.
+            drop(VaultLock { handle, _thread: std::marker::PhantomData });
+            Err(io::Error::other("credential operation interrupted"))
+        }
+        WAIT_TIMEOUT => Err(io::Error::new(io::ErrorKind::TimedOut, "credential store busy")),
+        WAIT_FAILED => Err(io::Error::last_os_error()),
+        _ => Err(io::Error::other("credential lock unavailable")),
+    }
+}
+
 pub(super) fn protect_root(root: &[u8; 32]) -> io::Result<Vec<u8>> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     if *root == [0; 32] {
@@ -191,6 +257,7 @@ pub(super) fn unprotect_root(protected: &[u8]) -> io::Result<zeroize::Zeroizing<
 
 pub(super) fn write_credential(target: &[u16], protected: &[u8]) -> io::Result<()> {
     use windows_sys::Win32::Security::Credentials::{CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
+    let _lock = vault_lock()?;
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: target.as_ptr().cast_mut(),
@@ -208,6 +275,7 @@ pub(super) fn write_credential(target: &[u16], protected: &[u8]) -> io::Result<(
 
 pub(super) fn read_credential(target: &[u16]) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
     use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC};
+    let _lock = vault_lock()?;
 
     struct Credential(*mut CREDENTIALW);
     impl Drop for Credential {
@@ -239,6 +307,7 @@ pub(super) fn read_credential(target: &[u16]) -> io::Result<zeroize::Zeroizing<[
 
 pub(super) fn delete_credential(target: &[u16]) -> io::Result<()> {
     use windows_sys::Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC}};
+    let _lock = vault_lock()?;
     // SAFETY: The target points to the internal NUL-terminated UTF-16 key.
     if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
         let error = io::Error::last_os_error();

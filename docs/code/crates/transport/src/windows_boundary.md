@@ -46,3 +46,13 @@ authorize_peer snapshots the process SID before checking that the current thread
 ## Windows Credential Manager
 
 write_credential calls CredWriteW with a user-local persistence setting and DPAPI ciphertext. read_credential owns the CredReadW allocation with a CredFree guard, validates the reported blob size, then unwraps it. delete_credential treats a missing entry as already revoked. The FFI functions only receive the typed module's NUL-terminated names.
+
+## Credential store synchronization
+
+Windows CI exposed lost entries while independent fixtures wrote and deleted distinct credentials concurrently. The Windows native keyring store maintainers document this behavior and use a per-user named mutex. vault_lock applies that strategy to all AgentBell CredRead/CredWrite/CredDelete calls across processes and logon sessions. It rejects an impersonating thread, derives a Global namespace name from the process user's SID, and creates or opens a non-inheritable mutex with a protected DACL granting only that SID synchronize and release rights. A one-second wait bounds contention. Timeout, access failure, namespace collision and abandoned ownership fail closed. An abandoned wait still owns the mutex, so its guard releases it before returning the error.
+
+VaultLock owns its handle and carries a PhantomData<Rc<()>> marker to make the guard neither Send nor Sync. Drop releases on the acquiring thread, then OwnedHandle closes it. Release failure aborts rather than continuing under an invalid ownership assumption. No lock spans an await. Credential operations run on blocking workers in the lifecycle controller. The guard serializes individual native calls, not an entire installation workflow; the listener controller still supplies drain/rotation ordering.
+
+A malicious local process may squat on or hold the named mutex and cause a bounded failure. The lock carries no secret and does not authenticate clients. Unrelated credential applications that do not use this mutex can still race Windows vault writes. This is a reliability boundary, not a claim of protection from same-user malware.
+
+References checked 2026-11-30: [Windows native keyring store warning](https://github.com/open-source-cooperative/windows-native-keyring-store#warning) explains concurrent lost updates; [CreateMutexExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexexw) describes name/access behavior; [WaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) documents ownership on abandonment. Exercise: explain why an in-process Mutex cannot coordinate several hook executables, and why an abandoned wait must still release its handle's ownership.
