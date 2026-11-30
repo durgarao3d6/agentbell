@@ -46,3 +46,5 @@ The implementation guide links the Windows API pages reviewed for this change. S
 Explain which tests establish native file behavior and which acceptance gaps remain: non-cooperating editor races, power loss, full desktop consent flow and actual vendor hook loading.
 
 ACL assertions use explicit SecurityIdentifier.Equals and typed access/right enums. Fixed exit stages distinguish protection, rule count, identity, allow/deny and rights mismatches. Bounded stderr from this fixed metadata-only script is included for test diagnosis; configuration contents are never read by the script.
+
+The Windows PowerShell subprocess clears inherited PSModulePath. CI starts under PowerShell 7; carrying that module search path into Windows PowerShell 5 can select incompatible Security modules and prevent Get-Acl from loading. This isolates the fixture interpreter while preserving every ACL assertion.

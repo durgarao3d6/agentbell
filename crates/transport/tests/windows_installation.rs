@@ -53,6 +53,7 @@ fn acl(path: &std::path::Path, private: bool) -> Vec<u8> {
         "(Get-Acl -LiteralPath $env:AGENTBELL_TEST_CONFIG_PATH).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)"
     };
     let output = Command::new("powershell.exe")
+        .env_remove("PSModulePath")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("AGENTBELL_TEST_CONFIG_PATH", path)
         .output()
