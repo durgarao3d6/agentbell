@@ -52,3 +52,7 @@ Tokio's sync feature supplies the one-shot shutdown signal used by the sequentia
 ## Windows Credential Manager
 
 The Windows dependency enables the Credential Manager API surface through Win32_Security_Credentials.
+
+## Windows file transactions
+
+Win32_Storage_FileSystem exposes CreateFileW, ReplaceFileW and MoveFileExW through the existing locked windows-sys package. This adds an API feature, not a new package or an automatic install action. The unsafe calls remain isolated in windows_boundary; safe code owns bounded snapshots and recovery policy. Run Windows transaction fixtures and the full workspace checks after changing this feature set.

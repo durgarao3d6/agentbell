@@ -42,3 +42,7 @@ Suggested external reading, links unchecked: [Rust Read](https://doc.rust-lang.o
 
 ## 13. Self-assessment
 Explain why one read is not one message, why bounds precede allocation, and which layer supplies authorization and deadlines. Implement a framed reader independently and justify its behavior at every length boundary.
+
+## Explicit installation backend
+
+The Windows-only windows_installation module adds protected snapshot preparation, recoverable receipts, guarded native replacement and exact rollback. It does not automatically install hooks or enable monitoring. Its matching guide explains the separate consent and filesystem responsibilities.

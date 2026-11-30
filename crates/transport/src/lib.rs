@@ -40,6 +40,8 @@ pub mod windows_credentials;
 #[cfg(windows)]
 pub mod windows_lifecycle;
 #[cfg(windows)]
+pub mod windows_installation;
+#[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows_boundary;
 

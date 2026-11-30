@@ -317,3 +317,67 @@ pub(super) fn delete_credential(target: &[u16]) -> io::Result<()> {
     }
     Ok(())
 }
+
+fn file_name(path: &std::path::Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    let mut name: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if name.contains(&0) { return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid file name")); }
+    name.push(0);
+    Ok(name)
+}
+
+/// Create a private artifact, or open the persistent exclusive lock file. The
+/// safe caller validates local paths and checks the returned handle's metadata.
+pub(super) fn private_file(path: &std::path::Path, lock: bool) -> io::Result<std::fs::File> {
+    use windows_sys::Win32::{
+        Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE},
+        Storage::FileSystem::{CreateFileW, CREATE_NEW, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_OPEN_REPARSE_POINT},
+    };
+    match thread_token() {
+        Err(error) if error.raw_os_error() == Some(ERROR_NO_TOKEN as i32) => {},
+        Err(error) => return Err(error),
+        Ok(_) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "file access while impersonating")),
+    }
+    let name = file_name(path)?;
+    let mut sddl: Vec<u16> = "D:P(A;;FA;;;".encode_utf16().collect();
+    sddl.extend(process_user_sid()?);
+    sddl.extend([')' as u16, 0]);
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: The SDDL is NUL-terminated and the output is writable.
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut descriptor, ptr::null_mut()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _descriptor = LocalAllocation(descriptor);
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor,
+        bInheritHandle: 0,
+    };
+    // SAFETY: All inputs remain live. CREATE_NEW never replaces an existing
+    // artifact. OPEN_ALWAYS is used only for the zero-content lock file.
+    let handle = unsafe { CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, 0, &attributes,
+        if lock { OPEN_ALWAYS } else { CREATE_NEW },
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, ptr::null_mut()) };
+    if handle == INVALID_HANDLE_VALUE { return Err(io::Error::last_os_error()); }
+    // SAFETY: A successful call returns an exclusively owned file handle.
+    Ok(std::fs::File::from(unsafe { OwnedHandle::from_raw_handle(handle) }))
+}
+
+/// Same-directory rename/replacement. Never ignore ACL merge errors, permit a
+/// cross-volume copy fallback, or schedule work for the next reboot.
+pub(super) fn replace_file(target: &std::path::Path, staged: &std::path::Path, exists: bool) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, ReplaceFileW, MOVEFILE_WRITE_THROUGH};
+    let target = file_name(target)?;
+    let staged = file_name(staged)?;
+    // SAFETY: Both names are NUL-terminated and remain live. Optional pointers
+    // are null; no ignored ACL/merge error flags are supplied.
+    let result = unsafe {
+        if exists {
+            ReplaceFileW(target.as_ptr(), staged.as_ptr(), ptr::null(), 0, ptr::null(), ptr::null())
+        } else {
+            MoveFileExW(staged.as_ptr(), target.as_ptr(), MOVEFILE_WRITE_THROUGH)
+        }
+    };
+    if result == 0 { return Err(io::Error::last_os_error()); }
+    Ok(())
+}
