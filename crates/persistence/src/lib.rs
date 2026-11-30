@@ -257,7 +257,7 @@ mod tests {
     }
     #[test]
     fn settings_persist_and_quiet_hours_do_not_replay() {
-        let mut store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        let store = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
         assert_eq!(store.notification_settings().unwrap(), NotificationSettings::default());
         let settings = NotificationSettings {
             input: true, quiet_hours: Some(QuietHours::new(22 * 60, 7 * 60).unwrap()),
