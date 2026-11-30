@@ -23,3 +23,7 @@ https://v2.tauri.app/learn/system-tray/ (not independently verified).
 
 ## Glance action
 The tray explicitly opens the optional summary window; it is not launched automatically.
+
+## Bounded tray diagnostics
+
+`show_workspace` performs show, unminimize and focus in sequence and returns the first failure. Menu actions report failures with fixed text through `report_failure`. Its atomic bitset limits each action to one diagnostic per process, even if callbacks overlap. Raw native errors, paths and event details stay out of the message. The release Windows subsystem may have no attached stderr. This is best-effort diagnostic output, not persistent logging.

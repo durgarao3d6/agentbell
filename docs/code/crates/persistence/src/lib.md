@@ -24,3 +24,9 @@ Codd, A Relational Model of Data for Large Shared Data Banks (1970); https://sql
 ## Current implementation
 
 Store initialization upgrades schema 1 to 2 in the same transaction that creates or opens the journal. claim_notification_batch first baselines existing rows silently. Later calls scan up to 128 raw journal rows in sequence order, count categories, and advance the cursor atomically. Immediate transactions serialize competing claimers. The cursor commits before future OS delivery, choosing at-most-once claims. A crash after claim can lose a batch. Tests exercise existing database data, intermediate events, restart, duplicate delivery and the batch cap.
+
+## Persisted notification policy
+
+Schema 3 adds notification settings and preserves event and cursor rows from older journals. `QuietHours::new` validates unequal wall-clock endpoints. `minutes` exposes them for a future settings UI, while `contains` covers same-day and wrapping intervals. `notification_settings` reads the singleton through the shared decoder. `save_notification_settings` updates all fields atomically. The policy-aware claim reads settings and advances the cursor in one immediate transaction. It returns zero counts during quiet hours, when unverified, and for disabled categories. The cursor still advances, so suppressed events do not later replay. Local time comes from the delivery caller. Repeated daylight-saving minutes follow the same policy, and skipped minutes never occur. The desktop has no caller wired to this method yet.
+
+Run the persistence tests to check defaults, settings persistence, start inclusion, end exclusion, midnight wrapping, and consumption without replay. As an exercise, trace how two processes claiming and changing preferences serialize through SQLite.

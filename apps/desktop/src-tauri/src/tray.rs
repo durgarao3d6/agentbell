@@ -1,5 +1,24 @@
 //! Explicit tray actions. Closing the main window retains normal exit behavior.
-use tauri::{App, Manager, menu::{Menu, MenuItem}, tray::TrayIconBuilder};
+use std::sync::atomic::{AtomicU8, Ordering};
+use tauri::{App, AppHandle, Manager, menu::{Menu, MenuItem}, tray::TrayIconBuilder};
+
+// One fixed diagnostic per action per process. Keep native details off stderr.
+static REPORTED: AtomicU8 = AtomicU8::new(0);
+
+fn report_failure(action: u8, message: &str) {
+    if REPORTED.fetch_or(action, Ordering::Relaxed) & action == 0 {
+        eprintln!("AgentBell tray: {message}");
+    }
+}
+
+fn show_workspace(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window("main") {
+        window.show()?;
+        window.unminimize()?;
+        window.set_focus()?;
+    }
+    Ok(())
+}
 
 pub fn install(app: &mut App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Open Workspace", true, None::<&str>)?;
@@ -12,18 +31,20 @@ pub fn install(app: &mut App) -> tauri::Result<()> {
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
+                if show_workspace(app).is_err() {
+                    report_failure(1, "Workspace could not be shown");
                 }
             }
             "hide" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
+                if app.get_webview_window("main").is_some_and(|window| window.hide().is_err()) {
+                    report_failure(2, "Workspace could not be hidden");
                 }
             }
-            "glance" => { let _ = crate::glance::show(app); }
+            "glance" => {
+                if crate::glance::show(app).is_err() {
+                    report_failure(4, "Glance could not be shown");
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         });
