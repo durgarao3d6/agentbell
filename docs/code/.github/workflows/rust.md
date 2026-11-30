@@ -40,3 +40,7 @@ Suggested reading, links unchecked: [GitHub Actions workflow syntax](https://doc
 Explain which revision and dependency graph a passing run validates. Name a runtime claim that requires separate evidence.
 
 After the dedicated formatting baseline commit, CI installs rustfmt and checks the entire workspace before tests. Formatting drift fails without changing runner files; warnings remain errors in clippy. This is a style gate, not evidence of correct runtime behavior.
+
+The cross-account isolation step explicitly selects the ignored parent fixture in `windows_peer_accounts`. It runs only on the disposable elevated Windows runner, creates a temporary ordinary account, checks actual pipe/vault/DPAPI denial and removes the account in a finally block. Ordinary workspace tests skip both privileged helpers. A fixture launch or cleanup failure fails CI rather than masquerading as a successful access-denial result. See the matching test guide for the script, boundaries and limitations.
+
+The remote-isolation step explicitly selects the ignored SMB loopback fixture. It requires a successful remote-enabled control connection and same-user local production connection before asserting remote access denied. A disabled SMB service is a fixture failure, not a pass. Production gains no network fallback.

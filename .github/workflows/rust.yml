@@ -14,4 +14,8 @@ jobs:
       - run: rustup component add rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
+      - name: Verify cross-account pipe and credential isolation
+        run: cargo test -p agentbell-transport --test windows_peer_accounts --locked -- --ignored --exact different_account_cannot_open_pipe_or_unwrap_root
+      - name: Verify remote pipe rejection with an SMB positive control
+        run: cargo test -p agentbell-transport --test windows_remote --locked -- --ignored --exact remote_transport_is_available_but_production_pipe_rejects_it
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
