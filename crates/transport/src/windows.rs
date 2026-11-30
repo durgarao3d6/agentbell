@@ -63,6 +63,19 @@ pub async fn serve_local(
     journal: &Path,
     shutdown: impl Future<Output = ()>,
 ) -> io::Result<()> {
+    serve_reserved(&mut pipe, root, agent, source, journal, shutdown).await
+}
+
+/// Retain exclusive ownership across credential changes. The caller disconnects
+/// any interrupted unauthenticated peer before starting another serving epoch.
+pub(crate) async fn serve_reserved(
+    pipe: &mut NamedPipeServer,
+    root: &[u8; 32],
+    agent: Agent,
+    source: Source,
+    journal: &Path,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
     if *root == [0; 32] {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid root"));
     }
@@ -76,7 +89,7 @@ pub async fn serve_local(
         let keys = tokio::select! {
             biased;
             () = &mut shutdown => return Ok(()),
-            result = authenticate_peer(&mut pipe, root) => result,
+            result = authenticate_peer(pipe, root) => result,
         };
         if let Ok(keys) = keys {
             let connection = crate::connection::AuthorizedConnection::new(
@@ -86,7 +99,7 @@ pub async fn serve_local(
             let store = tokio::task::spawn_blocking(move || Store::open(&path))
                 .await.map_err(|_| io::Error::other("journal worker failed"))?
                 .map_err(|_| io::Error::other("journal unavailable"))?;
-            if async_connection::serve(&mut pipe, connection, store).await.is_ok() {
+            if async_connection::serve(&mut *pipe, connection, store).await.is_ok() {
                 // Let the client consume the receipt before disconnect discards pipe buffers.
                 let mut byte = [0];
                 let _ = tokio::time::timeout(Duration::from_millis(250), pipe.read(&mut byte)).await;

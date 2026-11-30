@@ -19,7 +19,7 @@ Unix-domain sockets use different naming and identity APIs. An in-memory duplex 
 The Windows pipe client uses the transport's existing handshake, framing and receipt code. The caller must select the credential for the expected integration. The IPC listener and protected provisioning have separate acceptance gates.
 
 ## 7. Code walkthrough
-Validate the instance and body length, build the fixed local pipe path, and open it with anonymous client impersonation QoS. Pass the owned pipe and caller-selected root to the authenticated exchange. Open errors propagate, and dropping the stream releases its handle. The synchronous open is outside Tokio I/O deadlines.
+Validate the instance and body length, build the fixed local pipe path, and open it with identification-only client impersonation QoS. Pass the owned pipe and caller-selected root to the authenticated exchange. Open errors propagate, and dropping the stream releases its handle. The synchronous open is outside Tokio I/O deadlines.
 
 ## 8. Alternatives and trade-offs
 Passing arbitrary prebuilt frames offers flexibility but allows sending before server authentication. Owning the exchange in one function makes ordering explicit. An authenticated service with multiplexing would require different limits and lifecycle rules.
@@ -41,7 +41,7 @@ Explain which caller establishes OS authorization, what permits the event to be 
 
 ## Windows creation boundary
 
-pipe_path validates the 32-character instance once for both callers. bind_local passes the local path to the Win32 boundary. The exchange validates the request body, opens the pipe with anonymous client QoS and authenticates the event exchange.
+pipe_path validates the 32-character instance once for both callers. bind_local passes the local path to the Win32 boundary. The exchange validates the request body, opens the pipe with identification-only client QoS and authenticates the event exchange.
 
 ## Current implementation
 
@@ -62,3 +62,7 @@ authenticate_peer verifies the OS user after the bounded client hello and before
 ## Windows Credential Manager
 
 The Windows credential module shares pipe_path validation before deriving an installation target. The hook executable uses the vault-backed credential path.
+
+## Reserved lifecycle epochs
+
+`serve_local` owns and drops its pipe, while the crate-private `serve_reserved` borrows the controller-owned pipe for one serving epoch. Both share the same shutdown, authentication, framing and storage behavior. When a borrowed epoch stops during authentication, its owner must disconnect before reuse to discard the interrupted peer. The lifecycle controller retains exclusive ownership through rotation and awaits authenticated work before changing the vault.

@@ -19,13 +19,13 @@ Other platforms offer user keyrings. A private file requires independent ACL, at
 A separate vault target exists for each supported integration and pipe instance. The listener selects its agent and source from that integration.
 
 ## 7. Walkthrough
-parse maps exact configured integration names. target validates the pipe instance and encodes a canonical, NUL-terminated vault name. identity returns the fixed agent and source. rotate generates a random root, wraps it and replaces the vault entry in one call. load unwraps the selected entry and revoke deletes it. serve loads on a blocking worker before binding the pipe and passes the selected identity into the listener.
+parse maps exact configured integration names. target validates the pipe instance and encodes a canonical, NUL-terminated vault name. identity returns the fixed agent and source and is crate-visible so the lifecycle controller uses the same binding. rotate generates a random root, wraps it and replaces the vault entry in one call. load unwraps the selected entry and revoke deletes it. serve loads on a blocking worker before binding the pipe and passes the selected identity into the listener.
 
 ## 8. Alternatives and trade-offs
 Loading once lets an active listener use one root consistently. Rotation and revocation therefore require stopping and draining that listener first.
 
 ## 9. Production engineering
-The vault uses the current user's credentials on this machine. Same-user software can access that account's secrets. Keep provisioning opt-in. The installer must serialize lifecycle changes and supervise listener restart. No plaintext root is written to a file or passed in command arguments.
+The vault uses the current user's credentials on this machine. Same-user software can access that account's secrets. Keep provisioning opt-in. The windows_lifecycle controller now serializes restart, rotation, revocation and shutdown while retaining the exclusive endpoint. An eventual desktop owner must use this controller and await shutdown before exiting. Do not mutate the low-level credential directly while a controller is active. No plaintext root is written to a file or passed in command arguments.
 
 ## 10. Testing and debugging
 Run the Windows hook_bridge tests. Verify two integration targets remain independent and a revoked credential cannot start a listener.

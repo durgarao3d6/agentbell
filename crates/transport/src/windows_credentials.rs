@@ -31,7 +31,7 @@ impl Integration {
             .encode_utf16().chain(std::iter::once(0)).collect())
     }
 
-    fn identity(self) -> (Agent, Source) {
+    pub(crate) fn identity(self) -> (Agent, Source) {
         match self {
             Self::CodexCli => (Agent::Codex, Source::Cli),
             Self::AntigravityCli => (Agent::Antigravity, Source::Cli),

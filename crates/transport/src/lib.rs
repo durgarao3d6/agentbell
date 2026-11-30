@@ -1,5 +1,5 @@
-//! Bounded stream framing and Windows pipe client primitives.
-//! No server is exposed until explicit ACL and identity provisioning exist.
+//! Bounded stream framing and authenticated Windows pipe primitives.
+//! Desktop activation remains gated on live integration acceptance.
 use std::io::{self, Read, Write};
 
 pub const MAX_FRAME: usize = agentbell_protocol::MAX_BODY + 45;
@@ -37,6 +37,8 @@ pub mod handshake;
 pub mod windows;
 #[cfg(windows)]
 pub mod windows_credentials;
+#[cfg(windows)]
+pub mod windows_lifecycle;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows_boundary;
