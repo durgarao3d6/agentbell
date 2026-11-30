@@ -50,3 +50,5 @@ The same-user exchange now uses authenticate_peer. The anonymous client case exe
 ## Acceptance cancellation
 
 The existing real-pipe exchange now enters through `accept_authenticated`. A second test lets the accept start without a client, signals shutdown, and binds the same name to verify the pending endpoint was released.
+
+The rebind check allows a five-second window for Windows to finish cancelling pending overlapped I/O. It retries only access-denied results and fails on unexpected errors or a persistent endpoint.

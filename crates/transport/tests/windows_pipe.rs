@@ -110,5 +110,16 @@ async fn shutdown_cancels_accept_and_releases_endpoint() {
     let result = timeout(Duration::from_secs(5), windows::accept_authenticated(pipe, &root, shutdown))
         .await.unwrap().unwrap();
     assert!(result.is_none());
-    windows::bind_local(&instance).unwrap();
+    // Windows can retain the instance while pending overlapped I/O is cancelled.
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match windows::bind_local(&instance) {
+                Ok(_) => break,
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                Err(error) => panic!("unexpected rebind error: {error}"),
+            }
+        }
+    }).await.expect("cancelled endpoint was not released");
 }
