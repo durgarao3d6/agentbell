@@ -232,7 +232,7 @@ async fn malformed_authenticated_frames_do_not_persist_and_listener_recovers() {
             .open(format!(r"\\.\pipe\AgentBell-{}", fixture.instance))
             .unwrap();
         let keys = handshake::client(&mut peer, &root).await.unwrap();
-        let (mut frame, _) = client::prepare(*keys.request, *keys.response, EVENT).unwrap();
+        let (mut frame, reply) = client::prepare(*keys.request, *keys.response, EVENT).unwrap();
         match invalid {
             "oversized" => {
                 peer.write_u32(u32::MAX).await.unwrap();
@@ -247,7 +247,21 @@ async fn malformed_authenticated_frames_do_not_persist_and_listener_recovers() {
                 peer.write_all(&frame[..frame.len() / 2]).await.unwrap();
             }
         }
-        if invalid != "truncated" {
+        if invalid == "forged" {
+            let receipt = timeout(Duration::from_secs(5), async {
+                let length = peer.read_u32().await.unwrap() as usize;
+                assert!(
+                    (agentbell_transport::MIN_FRAME..=agentbell_transport::MAX_FRAME)
+                        .contains(&length)
+                );
+                let mut receipt = vec![0; length];
+                peer.read_exact(&mut receipt).await.unwrap();
+                receipt
+            })
+            .await
+            .unwrap();
+            assert_eq!(reply.verify(&receipt).unwrap(), Receipt::Rejected);
+        } else if invalid == "oversized" {
             let result = timeout(Duration::from_secs(5), peer.read(&mut [0]))
                 .await
                 .unwrap();
