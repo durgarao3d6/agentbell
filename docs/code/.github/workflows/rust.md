@@ -38,3 +38,5 @@ Suggested reading, links unchecked: [GitHub Actions workflow syntax](https://doc
 
 ## 13. Self-assessment
 Explain which revision and dependency graph a passing run validates. Name a runtime claim that requires separate evidence.
+
+After the dedicated formatting baseline commit, CI installs rustfmt and checks the entire workspace before tests. Formatting drift fails without changing runner files; warnings remain errors in clippy. This is a style gate, not evidence of correct runtime behavior.

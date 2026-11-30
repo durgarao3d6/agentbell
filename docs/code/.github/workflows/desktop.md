@@ -38,3 +38,5 @@ Suggested reading, links unchecked: [GitHub Actions workflow syntax](https://doc
 
 ## 13. Self-assessment
 Explain which revision and dependency graph a passing run validates. Name a runtime claim that requires separate evidence.
+
+The separate shell now updates stable Rust, installs rustfmt and checks its manifest before compile/test. The source baseline was formatted in a preceding dedicated commit. Root-workspace formatting does not include this excluded Tauri workspace, so it needs its own check. Formatting success is not native UI acceptance.
