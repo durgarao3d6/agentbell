@@ -38,3 +38,5 @@ RFC 2104 https://www.rfc-editor.org/rfc/rfc2104 (HMAC); RFC 5869 https://www.rfc
 
 ## Self-assessment
 Explain why nonces alone do not authenticate a peer, why roots must be random, and why directional keys must differ.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

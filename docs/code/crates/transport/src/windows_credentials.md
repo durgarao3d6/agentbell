@@ -38,3 +38,5 @@ Suggested reading, link unchecked. [Microsoft CredWriteW](https://learn.microsof
 
 ## 13. Self-assessment
 Explain why the target name, process user's identity and proof of possession answer different questions.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

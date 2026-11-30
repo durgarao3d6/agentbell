@@ -27,8 +27,13 @@ impl Integration {
             Self::AntigravityCli => "antigravity-cli",
             Self::AntigravityDesktop => "antigravity-desktop",
         };
-        Ok(format!("AgentBell/credentials/v1/{name}/{}", instance.to_ascii_lowercase())
-            .encode_utf16().chain(std::iter::once(0)).collect())
+        Ok(format!(
+            "AgentBell/credentials/v1/{name}/{}",
+            instance.to_ascii_lowercase()
+        )
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect())
     }
 
     pub(crate) fn identity(self) -> (Agent, Source) {
@@ -65,8 +70,17 @@ impl Integration {
     ) -> io::Result<()> {
         let owned_instance = instance.to_owned();
         let root = tokio::task::spawn_blocking(move || self.load(&owned_instance))
-            .await.map_err(|_| io::Error::other("credential worker failed"))??;
+            .await
+            .map_err(|_| io::Error::other("credential worker failed"))??;
         let (agent, source) = self.identity();
-        windows::serve_local(windows::bind_local(instance)?, &root, agent, source, journal, shutdown).await
+        windows::serve_local(
+            windows::bind_local(instance)?,
+            &root,
+            agent,
+            source,
+            journal,
+            shutdown,
+        )
+        .await
     }
 }

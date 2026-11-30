@@ -26,3 +26,5 @@ Implement a support-ticket scheduler using a heap and compare results. Add aging
 - Rust slice sorting: https://doc.rust-lang.org/std/primitive.slice.html — practical API.
 - Python heapq: https://docs.python.org/3/library/heapq.html — alternative language.
 - Operating Systems: Three Easy Pieces: https://pages.cs.wisc.edu/~remzi/OSTEP/ — scheduling and fairness.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

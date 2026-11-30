@@ -18,3 +18,5 @@ https://v2.tauri.app/learn/ (not independently verified).
 ## Current implementation
 
 show loads the shared index.html for a new Glance window. The React entry point selects the view by the native label. Existing windows are shown again. The glance_summary label check continues to guard the aggregate-only command.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

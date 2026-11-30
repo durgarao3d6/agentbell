@@ -17,3 +17,5 @@ deduplicates_even_after_newer_events tests historical retry and conflict; namesp
 
 ## Suggested reading (not independently verified)
 https://www.rfc-editor.org/rfc/rfc9110 (HTTP idempotence); https://doc.rust-lang.org/std/collections/struct.BTreeMap.html (ordered maps); Kleppmann, Designing Data-Intensive Applications (delivery and consistency); Enterprise Integration Patterns, Hohpe and Woolf (idempotent receiver).
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

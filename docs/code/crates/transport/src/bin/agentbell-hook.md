@@ -42,3 +42,5 @@ Explain the process and transport deadlines, where the delivery ID is chosen, an
 ## Windows Credential Manager
 
 The current command accepts exactly three configured arguments: integration, hook and pipe instance. It selects the vault entry from the typed integration and instance, with no file fallback.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

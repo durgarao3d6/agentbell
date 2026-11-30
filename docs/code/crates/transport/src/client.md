@@ -28,3 +28,5 @@ RFC 2104: https://www.rfc-editor.org/rfc/rfc2104 ; Rust ownership: https://doc.r
 
 ## Self-assessment
 Can you explain why this codec alone cannot authenticate a Windows pipe server? Can you distinguish a receipt from agent task success?
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

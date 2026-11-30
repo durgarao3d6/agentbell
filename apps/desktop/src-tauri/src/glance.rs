@@ -17,10 +17,12 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-pub async fn glance_summary(app: AppHandle, window: WebviewWindow) -> Result<[usize;3], String> {
-    if window.label() != "glance" { return Err("Glance only".to_owned()); }
+pub async fn glance_summary(app: AppHandle, window: WebviewWindow) -> Result<[usize; 3], String> {
+    if window.label() != "glance" {
+        return Err("Glance only".to_owned());
+    }
     let snapshot = super::read_snapshot(app).await?;
-    let mut counts = [0;3];
+    let mut counts = [0; 3];
     for session in snapshot.sessions {
         match session.last_observed_status {
             "waiting" => counts[0] += 1,

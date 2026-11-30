@@ -46,3 +46,5 @@ Explain why one read is not one message, why bounds precede allocation, and whic
 ## Explicit installation backend
 
 The Windows-only windows_installation module adds protected snapshot preparation, recoverable receipts, guarded native replacement and exact rollback. It does not automatically install hooks or enable monitoring. Its matching guide explains the separate consent and filesystem responsibilities.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

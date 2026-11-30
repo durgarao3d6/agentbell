@@ -9,3 +9,5 @@ HTTP status codes, RPC errors and message broker acknowledgements are comparable
 Duplex uses Cursor for input and Vec for output; Read/Write delegate to those buffers. records_and_authenticates_reply verifies recorded response with correct key, rejects wrong response key and checks one session. rejects_equal_keys_and_wrong_request_key verifies rejection and no mutation. Run cargo test -p agentbell-transport. Add lost-acknowledgement and truncated-input tests. Design a retry protocol using stable IDs and fresh connection keys. Explain why exactly-once delivery cannot be inferred from a successful write.
 ## Suggested references (unchecked)
 Birrell and Nelson, Implementing Remote Procedure Calls (1984); https://www.rfc-editor.org/rfc/rfc9110 (request semantics); Kleppmann, Designing Data-Intensive Applications (partial failure).
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

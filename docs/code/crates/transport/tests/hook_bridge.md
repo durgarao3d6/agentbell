@@ -46,3 +46,5 @@ The current fixture provisions uniquely named Credential Manager entries and use
 ## Planned Windows command execution
 
 planned_commands_deliver_through_windows_shells constructs a pure vendor plan, verifies its exact Stop command is present, and runs that command through cmd.exe and Windows PowerShell. For each shell it exercises Codex CLI and Antigravity CLI with random vault entries and temporary SQLite journals. It checks silent successful exit, drains the lifecycle controller and verifies one persisted session. This verifies shell invocation and synthetic transport; it does not load a real vendor hooks.json. Paths requiring quoting are deliberately outside the planner's currently supported subset.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

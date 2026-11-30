@@ -17,3 +17,5 @@ authenticates_normalizes_and_persists tests valid recording, frame replay reject
 
 ## Suggested reading (not independently verified)
 Fowler, Patterns of Enterprise Application Architecture (Service Layer); https://serde.rs/container-attrs.html (strict decoding); https://owasp.org/www-project-application-security-verification-standard/ (boundary security); Robert C. Martin, Clean Architecture (dependency direction, compare critically).
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

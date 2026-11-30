@@ -17,3 +17,5 @@ fixture uses a public deterministic test key and four fake model bytes. verifies
 
 ## Suggested reading (not independently verified)
 https://www.rfc-editor.org/rfc/rfc8032 (EdDSA); https://theupdateframework.io/ (secure updates); https://slsa.dev/ (provenance); https://onnx.ai/onnx/ (model format); David Wong, Real-World Cryptography (signatures).
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

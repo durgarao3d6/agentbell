@@ -56,3 +56,5 @@ The rebind check allows a five-second window for Windows to finish cancelling pe
 ## Sequential listener regression
 
 The test keeps one named pipe open across a rejected root and two valid connections. The valid connections use the same delivery ID. It checks Recorded and Duplicate receipts, signals shutdown, and reopens the journal to verify one persisted session and sequence. The client waits briefly when Windows reports a busy instance and the complete fixture has a ten-second deadline.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

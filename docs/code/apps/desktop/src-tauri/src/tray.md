@@ -27,3 +27,5 @@ The tray explicitly opens the optional summary window; it is not launched automa
 ## Bounded tray diagnostics
 
 `show_workspace` performs show, unminimize and focus in sequence and returns the first failure. Menu actions report failures with fixed text through `report_failure`. Its atomic bitset limits each action to one diagnostic per process, even if callbacks overlap. Raw native errors, paths and event details stay out of the message. The release Windows subsystem may have no attached stderr. This is best-effort diagnostic output, not persistent logging.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

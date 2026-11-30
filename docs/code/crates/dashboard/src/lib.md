@@ -17,3 +17,5 @@ stop_is_not_task_success checks mapping and sequence text; empty_store_does_not_
 
 ## Suggested reading (not independently verified)
 Fowler, Patterns of Enterprise Application Architecture (DTO); https://martinfowler.com/bliki/CQRS.html (read/write separation); https://serde.rs/ (serialization); https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER (precision).
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

@@ -30,3 +30,5 @@ Encode a toy frame with a standard HMAC library in Python and verify it in Rust.
 - NIST FIPS 180-4: https://csrc.nist.gov/pubs/fips/180-4/upd1/final — secure hash standard.
 - RFC 8446: https://www.rfc-editor.org/rfc/rfc8446 — TLS 1.3, established channel security.
 - David Wong, Real-World Cryptography (2021) — practical cryptographic engineering.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

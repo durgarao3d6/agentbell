@@ -26,3 +26,5 @@ Implement a validated OrderId without copying this file. Model payment events wi
 - Eric Evans, Domain-Driven Design (2003) — intermediate, ubiquitous language and value objects.
 - Benjamin Pierce, Types and Programming Languages (2002) — advanced, type theory.
 - Unicode security mechanisms: https://www.unicode.org/reports/tr39/ — advanced, identifier risks.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

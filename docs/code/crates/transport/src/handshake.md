@@ -42,3 +42,5 @@ Explain why a nonce is not an identity, why role separation matters, and why the
 ## Current implementation
 
 server_checked reads the version and nonce, invokes a synchronous peer authorization callback, then continues the original handshake only on success. The generic server supplies a no-op callback for callers that authorize the stream externally.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

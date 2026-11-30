@@ -38,3 +38,5 @@ Suggested reading, link unchecked. [Rust Instant](https://doc.rust-lang.org/std/
 
 ## 13. Self-assessment
 Explain what work is inside the timed block and which product latency claims would need a different benchmark.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

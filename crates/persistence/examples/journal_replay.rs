@@ -16,7 +16,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             kind: EventKind::TurnStarted,
         };
         let id = Id::parse(&format!("e{index}")).unwrap();
-        store.record(&id, &observation).map_err(|error| format!("{error:?}"))?;
+        store
+            .record(&id, &observation)
+            .map_err(|error| format!("{error:?}"))?;
         if matches!(index + 1, 100 | 1_000 | 10_000) {
             measure(&store, index + 1)?;
         }
@@ -37,6 +39,9 @@ fn measure(store: &Store, events: usize) -> Result<(), Box<dyn std::error::Error
         black_box(sessions);
     }
     micros.sort_unstable();
-    println!("events={events} sessions=100 samples=25 median_us={} p95_us={}", micros[12], micros[23]);
+    println!(
+        "events={events} sessions=100 samples=25 median_us={} p95_us={}",
+        micros[12], micros[23]
+    );
     Ok(())
 }

@@ -38,3 +38,5 @@ Suggested reading, link unchecked. [Tauri commands](https://v2.tauri.app/develop
 
 ## 13. Self-assessment
 Explain how the draft, persisted value and delivery gate can differ and why each needs an independent check.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

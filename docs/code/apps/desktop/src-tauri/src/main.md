@@ -19,3 +19,5 @@ The main snapshot command checks the invoking window label. A shared private sna
 ## Current implementation
 
 with_store centralizes the local journal path and worker boundary. It opens SQLite on the blocking pool, then runs the supplied typed operation. The Tauri handler registers the two Workspace settings commands beside the existing dashboard handlers.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

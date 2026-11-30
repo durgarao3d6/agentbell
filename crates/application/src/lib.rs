@@ -11,7 +11,13 @@ struct Request<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Reply { Recorded, Duplicate, Ignored, Rejected, Unavailable }
+pub enum Reply {
+    Recorded,
+    Duplicate,
+    Ignored,
+    Rejected,
+    Unavailable,
+}
 
 /// Construct only after transport authentication and authorization.
 /// Agent and source are assigned by the trusted caller, never by the request.
@@ -23,21 +29,45 @@ pub struct Handler {
 
 impl Handler {
     pub fn new(channel: Channel, agent: Agent, source: Source) -> Self {
-        Self { channel, agent, source }
+        Self {
+            channel,
+            agent,
+            source,
+        }
     }
 
     pub fn handle(&mut self, frame: &[u8], store: &mut Store) -> Reply {
-        let Ok(body) = self.channel.decode(frame) else { return Reply::Rejected; };
+        let Ok(body) = self.channel.decode(frame) else {
+            return Reply::Rejected;
+        };
         // JSON payload is a string containing vendor JSON. Decode owned strings
         // because escaped JSON cannot always be borrowed from the input.
-        let Ok(request) = serde_json::from_slice::<OwnedRequest>(body) else { return Reply::Rejected; };
-        self.record(Request { delivery_id: &request.delivery_id, hook: &request.hook, payload: &request.payload }, store)
+        let Ok(request) = serde_json::from_slice::<OwnedRequest>(body) else {
+            return Reply::Rejected;
+        };
+        self.record(
+            Request {
+                delivery_id: &request.delivery_id,
+                hook: &request.hook,
+                payload: &request.payload,
+            },
+            store,
+        )
     }
 
     fn record(&self, request: Request<'_>, store: &mut Store) -> Reply {
-        let Ok(id) = Id::parse(request.delivery_id) else { return Reply::Rejected; };
-        if request.hook.len() > 64 { return Reply::Rejected; }
-        let observation = match agentbell_adapters::normalize(self.agent, self.source, request.hook, request.payload.as_bytes()) {
+        let Ok(id) = Id::parse(request.delivery_id) else {
+            return Reply::Rejected;
+        };
+        if request.hook.len() > 64 {
+            return Reply::Rejected;
+        }
+        let observation = match agentbell_adapters::normalize(
+            self.agent,
+            self.source,
+            request.hook,
+            request.payload.as_bytes(),
+        ) {
             Ok(Some(item)) => item,
             Ok(None) => return Reply::Ignored,
             Err(_) => return Reply::Rejected,
@@ -68,30 +98,42 @@ mod tests {
         serde_json::to_vec(&serde_json::json!({
             "delivery_id":"e1", "hook":"Stop",
             "payload": r#"{"session_id":"s1","hook_event_name":"Stop"}"#
-        })).unwrap()
+        }))
+        .unwrap()
     }
 
     #[test]
     fn authenticates_normalizes_and_persists() {
         let mut store = Store::open(Path::new(":memory:")).unwrap();
-        let sender = Channel::new([1;32]);
-        let mut handler = Handler::new(Channel::new([1;32]), Agent::Codex, Source::Cli);
-        let frame = sender.encode(1,&body()).unwrap();
-        assert_eq!(handler.handle(&frame,&mut store), Reply::Recorded);
-        assert_eq!(handler.handle(&frame,&mut store), Reply::Rejected);
-        assert_eq!(handler.handle(&sender.encode(2,&body()).unwrap(),&mut store), Reply::Duplicate);
-        assert_eq!(store.sessions().unwrap().len(),1);
+        let sender = Channel::new([1; 32]);
+        let mut handler = Handler::new(Channel::new([1; 32]), Agent::Codex, Source::Cli);
+        let frame = sender.encode(1, &body()).unwrap();
+        assert_eq!(handler.handle(&frame, &mut store), Reply::Recorded);
+        assert_eq!(handler.handle(&frame, &mut store), Reply::Rejected);
+        assert_eq!(
+            handler.handle(&sender.encode(2, &body()).unwrap(), &mut store),
+            Reply::Duplicate
+        );
+        assert_eq!(store.sessions().unwrap().len(), 1);
     }
 
     #[test]
     fn rejects_wrong_key_and_identity_override() {
         let mut store = Store::open(Path::new(":memory:")).unwrap();
-        let mut handler = Handler::new(Channel::new([1;32]), Agent::Codex, Source::Cli);
-        assert_eq!(handler.handle(&Channel::new([2;32]).encode(1,&body()).unwrap(),&mut store),Reply::Rejected);
+        let mut handler = Handler::new(Channel::new([1; 32]), Agent::Codex, Source::Cli);
+        assert_eq!(
+            handler.handle(
+                &Channel::new([2; 32]).encode(1, &body()).unwrap(),
+                &mut store
+            ),
+            Reply::Rejected
+        );
         let mut value: serde_json::Value = serde_json::from_slice(&body()).unwrap();
         value["agent"] = serde_json::json!("antigravity");
-        let frame = Channel::new([1;32]).encode(1,&serde_json::to_vec(&value).unwrap()).unwrap();
-        assert_eq!(handler.handle(&frame,&mut store),Reply::Rejected);
+        let frame = Channel::new([1; 32])
+            .encode(1, &serde_json::to_vec(&value).unwrap())
+            .unwrap();
+        assert_eq!(handler.handle(&frame, &mut store), Reply::Rejected);
         assert!(store.sessions().unwrap().is_empty());
     }
 }

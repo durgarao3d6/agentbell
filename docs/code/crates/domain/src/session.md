@@ -26,3 +26,5 @@ Draw the lifecycle, then implement a reducer for parcel delivery. Compare mutabl
 - Martin Fowler, Event Sourcing: https://martinfowler.com/eaaDev/EventSourcing.html — intermediate, replay and projections.
 - Redux fundamentals: https://redux.js.org/tutorials/fundamentals/part-3-state-actions-reducers — beginner, reducer mental model.
 - Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System (1978) — advanced, ordering.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

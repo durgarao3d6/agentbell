@@ -1,9 +1,18 @@
 //! Validated identifiers and typed event metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Agent { Antigravity, Codex, Claude }
+pub enum Agent {
+    Antigravity,
+    Codex,
+    Claude,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Source { Desktop, Cli, VsCode, Unknown }
+pub enum Source {
+    Desktop,
+    Cli,
+    VsCode,
+    Unknown,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Id(String);
@@ -14,14 +23,21 @@ pub struct InvalidId;
 impl Id {
     pub fn parse(value: &str) -> Result<Self, InvalidId> {
         let bytes = value.as_bytes();
-        if bytes.is_empty() || bytes.len() > 128 || !bytes[0].is_ascii_alphanumeric()
-            || !bytes.iter().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(b)) {
+        if bytes.is_empty()
+            || bytes.len() > 128
+            || !bytes[0].is_ascii_alphanumeric()
+            || !bytes
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(b))
+        {
             return Err(InvalidId);
         }
         Ok(Self(value.to_owned()))
     }
 
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,7 +48,14 @@ pub struct SessionKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventKind { Discovered, TurnStarted, TurnFinished, InputRequested, ErrorReported, Ended }
+pub enum EventKind {
+    Discovered,
+    TurnStarted,
+    TurnFinished,
+    InputRequested,
+    ErrorReported,
+    Ended,
+}
 
 /// Sequence is assigned by a trusted ingestion layer, not by an external hook.
 /// A production receiver must persist ordering and deduplication transactionally.

@@ -38,3 +38,5 @@ Discarding unknown payload fields supports compatible vendor extensions. Editing
 
 ## Self-assessment
 Explain each supported event without claiming task success. Implement a normalizer independently, justify its input limits, and distinguish a documentation-based configuration preview from a verified live integration.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

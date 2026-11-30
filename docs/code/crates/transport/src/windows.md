@@ -66,3 +66,5 @@ The Windows credential module shares pipe_path validation before deriving an ins
 ## Reserved lifecycle epochs
 
 `serve_local` owns and drops its pipe, while the crate-private `serve_reserved` borrows the controller-owned pipe for one serving epoch. Both share the same shutdown, authentication, framing and storage behavior. When a borrowed epoch stops during authentication, its owner must disconnect before reuse to discard the interrupted peer. The lifecycle controller retains exclusive ownership through rotation and awaits authenticated work before changing the vault.
+
+Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.

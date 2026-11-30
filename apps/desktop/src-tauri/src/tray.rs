@@ -1,6 +1,10 @@
 //! Explicit tray actions. Closing the main window retains normal exit behavior.
 use std::sync::atomic::{AtomicU8, Ordering};
-use tauri::{App, AppHandle, Manager, menu::{Menu, MenuItem}, tray::TrayIconBuilder};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    App, AppHandle, Manager,
+};
 
 // One fixed diagnostic per action per process. Keep native details off stderr.
 static REPORTED: AtomicU8 = AtomicU8::new(0);
@@ -36,7 +40,10 @@ pub fn install(app: &mut App) -> tauri::Result<()> {
                 }
             }
             "hide" => {
-                if app.get_webview_window("main").is_some_and(|window| window.hide().is_err()) {
+                if app
+                    .get_webview_window("main")
+                    .is_some_and(|window| window.hide().is_err())
+                {
                     report_failure(2, "Workspace could not be hidden");
                 }
             }
