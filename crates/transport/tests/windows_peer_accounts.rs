@@ -28,19 +28,32 @@ try {
         Set-Acl -LiteralPath $path -AclObject $acl
     }
     $stage = 'launch-peer'
-    $credential = New-Object System.Management.Automation.PSCredential(($env:COMPUTERNAME + '\' + $name), $secret)
-    $process = Start-Process -FilePath $destination -ArgumentList @('--ignored','--exact','other_account_pipe_probe') -Credential $credential -WorkingDirectory $directory.FullName -RedirectStandardOutput (Join-Path $directory.FullName 'probe.out') -RedirectStandardError (Join-Path $directory.FullName 'probe.err') -PassThru
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $destination
+    $start.Arguments = '--ignored --exact other_account_pipe_probe'
+    $start.WorkingDirectory = $directory.FullName
+    $start.UseShellExecute = $false
+    $start.UserName = $name
+    $start.Domain = $env:COMPUTERNAME
+    $start.Password = $secret
+    $start.LoadUserProfile = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $start
+    if (-not $process.Start()) { throw 'Peer start failed' }
     $stage = 'wait-peer'
     if (-not $process.WaitForExit(15000)) { throw 'Peer deadline' }
     if ($process.ExitCode -ne 0) {
-        Get-Content -LiteralPath (Join-Path $directory.FullName 'probe.out') -Tail 12
-        Get-Content -LiteralPath (Join-Path $directory.FullName 'probe.err') -Tail 12
+        Write-Output $process.StandardOutput.ReadToEnd()
+        Write-Output $process.StandardError.ReadToEnd()
         throw 'Peer assertions failed'
     }
     $ok = $true
 } catch { Write-Output ('probe-stage=' + $stage + '; error-type=' + $_.Exception.GetType().Name) }
 finally {
     if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit(5000) | Out-Null }
+    if ($process) { $process.Dispose() }
     if ($account) {
         try { Remove-LocalUser -SID $account.SID -ErrorAction Stop }
         catch { $ok = $false; Write-Output 'account cleanup failed' }
