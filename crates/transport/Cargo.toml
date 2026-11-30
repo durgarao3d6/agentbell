@@ -11,7 +11,7 @@ agentbell-persistence = { path = "../persistence" }
 agentbell-domain = { path = "../domain" }
 agentbell-protocol = { path = "../protocol" }
 
-tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros", "sync"] }
 
 hmac = "0.12"
 sha2 = "0.10"

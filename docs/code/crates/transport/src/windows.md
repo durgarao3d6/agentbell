@@ -54,3 +54,7 @@ authenticate_peer verifies the OS user after the bounded client hello and before
 ## Provisioned credential input
 
 `load_protected_root` accepts a drive-absolute Windows path, checks the opened handle refers to a file, reads at most 4,097 bytes and hands the blob to the DPAPI size and format checks. The helper expects an installation-controlled directory. Drive-absolute syntax alone is not an ACL, local-media, or reparse-point check.
+
+## Sequential listener
+
+`serve_local` keeps the exclusive pipe handle alive across connections. It selects shutdown before connecting and during authentication, checks OS identity and root possession, and binds fresh keys to the installation's configured agent and source. The journal opens on a blocking worker. One authenticated request is drained once accepted. After a successful write, a bounded 250 ms read gives the client time to consume its receipt before disconnect clears pipe buffers. Rejected peers and failed frame exchanges are disconnected. Listener-level connection, storage-open, and disconnect errors return to the caller. The desktop does not start this loop yet.

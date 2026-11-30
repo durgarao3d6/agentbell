@@ -1,7 +1,9 @@
-//! Client-side local pipe I/O. The listener must authorize the OS peer before
-//! accepting the handshake. Callers supply the selected integration root.
+//! Local pipe I/O. Callers supply an installation-selected root and identity.
 use crate::{async_connection, client::Receipt, handshake, keys::DirectionalKeys, windows_boundary};
-use std::{future::Future, io};
+use agentbell_domain::event::{Agent, Source};
+use agentbell_persistence::Store;
+use std::{future::Future, io, path::Path, time::Duration};
+use tokio::io::AsyncReadExt;
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer};
 
 fn pipe_path(instance: &str) -> io::Result<String> {
@@ -50,6 +52,48 @@ pub async fn accept_authenticated(
         result = authenticate => result?,
     };
     Ok(Some((pipe, keys)))
+}
+
+/// Serve one event per connection on a single exclusively bound pipe.
+pub async fn serve_local(
+    mut pipe: NamedPipeServer,
+    root: &[u8; 32],
+    agent: Agent,
+    source: Source,
+    journal: &Path,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
+    if *root == [0; 32] {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid root"));
+    }
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            biased;
+            () = &mut shutdown => return Ok(()),
+            result = pipe.connect() => result?,
+        }
+        let keys = tokio::select! {
+            biased;
+            () = &mut shutdown => return Ok(()),
+            result = authenticate_peer(&mut pipe, root) => result,
+        };
+        if let Ok(keys) = keys {
+            let connection = crate::connection::AuthorizedConnection::new(
+                *keys.request, *keys.response, agent, source,
+            )?;
+            let path = journal.to_path_buf();
+            let store = tokio::task::spawn_blocking(move || Store::open(&path))
+                .await.map_err(|_| io::Error::other("journal worker failed"))?
+                .map_err(|_| io::Error::other("journal unavailable"))?;
+            if async_connection::serve(&mut pipe, connection, store).await.is_ok() {
+                // Let the client consume the receipt before disconnect discards pipe buffers.
+                let mut byte = [0];
+                let _ = tokio::time::timeout(Duration::from_millis(250), pipe.read(&mut byte)).await;
+            }
+        }
+        pipe.disconnect()?;
+    }
 }
 
 /// Wrap a root with user-scoped DPAPI for protected credential storage.

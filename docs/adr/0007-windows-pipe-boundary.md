@@ -9,3 +9,5 @@ The primitive is unwired from the desktop. The production path still needs a shu
 Microsoft API references for review include [named pipe security](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights) and [GetTokenInformation](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation).
 
 The single-connection accept helper can cancel pending connection or handshake I/O by dropping the endpoint. Successful authentication transfers ownership to the caller. The production loop must still choose how to drain active storage and receipt work during shutdown.
+
+The sequential listener now preserves one exclusive handle, rejects unauthenticated clients, and starts draining at most one authenticated request before honoring shutdown. An authenticated request can finish its bounded read and write and the SQLite worker. Interruption after commit may still lose the receipt, so the same delivery ID can be retried. Desktop startup and protected provisioning remain separate.

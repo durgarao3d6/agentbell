@@ -123,3 +123,53 @@ async fn shutdown_cancels_accept_and_releases_endpoint() {
         }
     }).await.expect("cancelled endpoint was not released");
 }
+
+#[tokio::test]
+async fn listener_reuses_endpoint_after_rejection_and_deduplicates() {
+    use agentbell_domain::event::{Agent, Source};
+    use agentbell_persistence::Store;
+    use agentbell_transport::{client::Receipt, windows};
+
+    let mut instance = String::new();
+    for byte in &nonce().unwrap()[..16] {
+        write!(&mut instance, "{byte:02x}").unwrap();
+    }
+    let directory = std::env::temp_dir().join(format!("agentbell-listener-{instance}"));
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("journal.sqlite3");
+    let pipe = windows::bind_local(&instance).unwrap();
+    let root = nonce().unwrap();
+    let wrong_root = nonce().unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel();
+    let listener = windows::serve_local(pipe, &root, Agent::Codex, Source::Cli, &path,
+        async { let _ = shutdown.await; });
+    let event = br#"{"delivery_id":"e1","hook":"Stop","payload":"{\"session_id\":\"s1\",\"hook_event_name\":\"Stop\"}"}"#;
+    let clients = async {
+        assert_eq!(windows::exchange(&instance, &wrong_root, event).await.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+        for expected in [Receipt::Recorded, Receipt::Duplicate] {
+            loop {
+                match windows::exchange(&instance, &root, event).await {
+                    Ok(receipt) => {
+                        assert_eq!(receipt, expected);
+                        break;
+                    }
+                    Err(error) if error.raw_os_error() == Some(231) => {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    Err(error) => panic!("listener exchange failed: {error}"),
+                }
+            }
+        }
+        stop.send(()).unwrap();
+    };
+    let (result, ()) = timeout(Duration::from_secs(10), async {
+        tokio::join!(listener, clients)
+    }).await.unwrap();
+    result.unwrap();
+    let store = Store::open(&path).unwrap();
+    let sessions = store.sessions().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].sequence(), 1);
+    drop(store);
+    std::fs::remove_dir_all(directory).unwrap();
+}
