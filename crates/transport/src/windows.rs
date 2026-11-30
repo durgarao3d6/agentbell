@@ -1,6 +1,6 @@
 //! Client-side local pipe I/O. The listener must authorize the OS peer before
 //! accepting the handshake. Callers supply the selected integration root.
-use crate::{async_connection, client::Receipt};
+use crate::{async_connection, client::Receipt, handshake, keys::DirectionalKeys, windows_boundary};
 use std::io;
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer};
 
@@ -14,7 +14,7 @@ fn pipe_path(instance: &str) -> io::Result<String> {
 /// Bind one local instance for the current Windows user. The caller must complete
 /// OS peer verification and credential authentication before ingesting an event.
 pub fn bind_local(instance: &str) -> io::Result<NamedPipeServer> {
-    crate::windows_boundary::bind(&pipe_path(instance)?)
+    windows_boundary::bind(&pipe_path(instance)?)
 }
 
 /// Authenticate the server before sending one event over a fresh local pipe.
@@ -24,7 +24,22 @@ pub async fn exchange(instance: &str, root: &[u8; 32], body: &[u8]) -> io::Resul
     }
     let path = pipe_path(instance)?;
     let pipe = ClientOptions::new()
-        .security_qos_flags(0x0010_0000) // SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS
+        .security_qos_flags(0x0011_0000) // SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION
         .open(path)?;
     async_connection::exchange(pipe, root, body).await
+}
+
+/// Complete OS peer authorization and mutual authentication before reading any event.
+pub async fn authenticate_peer(pipe: &mut NamedPipeServer, root: &[u8; 32]) -> io::Result<DirectionalKeys> {
+    handshake::server_checked(pipe, root, windows_boundary::authorize_peer).await
+}
+
+/// Wrap a root with user-scoped DPAPI for protected credential storage.
+pub fn protect_root(root: &[u8; 32]) -> io::Result<Vec<u8>> {
+    windows_boundary::protect_root(root)
+}
+
+/// Unwrap a root in the current Windows user context.
+pub fn unprotect_root(protected: &[u8]) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
+    windows_boundary::unprotect_root(protected)
 }

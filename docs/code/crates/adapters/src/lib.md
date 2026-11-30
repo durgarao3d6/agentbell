@@ -17,3 +17,7 @@ Tests cover discarded private fields, PostInvocation versus Stop, mismatched/sub
 
 ## Suggested reading (not independently verified)
 GoF, Design Patterns (Adapter); https://alistair.cockburn.us/hexagonal-architecture/ (architecture); https://serde.rs/ (Rust serialization); https://www.rfc-editor.org/rfc/rfc8259 (JSON standard).
+
+## Current implementation
+
+codex_cli_request reads through a Take adapter capped at one byte above the payload limit and reuses the Codex normalizer for configured CLI hooks. It returns None for ignored events and serializes only the validated session ID, configured hook and caller-selected delivery ID. Keep the same generated delivery ID across retries. The test checks minimal JSON, hook mismatch and oversized streams. Run cargo test -p agentbell-adapters --locked. Exercise: implement an independent reader that distinguishes an exactly full payload from an oversized stream.

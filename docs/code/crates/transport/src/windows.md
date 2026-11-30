@@ -42,3 +42,7 @@ Explain which caller establishes OS authorization, what permits the event to be 
 ## Windows creation boundary
 
 pipe_path validates the 32-character instance once for both callers. bind_local passes the local path to the Win32 boundary. The exchange validates the request body, opens the pipe with anonymous client QoS and authenticates the event exchange.
+
+## Current implementation
+
+authenticate_peer verifies the OS user after the bounded client hello and before server proof. The client explicitly requests identification-only QoS. The DPAPI wrappers encrypt and decrypt a caller-owned root for the current account. Persistence and rotation remain a caller responsibility.

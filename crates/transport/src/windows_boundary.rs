@@ -1,13 +1,13 @@
 //! The only Windows FFI boundary in this crate.
-use std::{io, mem, os::windows::io::FromRawHandle, os::windows::io::OwnedHandle, ptr};
+use std::{io, mem, os::windows::io::{AsRawHandle, FromRawHandle}, os::windows::io::OwnedHandle, ptr};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows_sys::Win32::{
-    Foundation::{LocalFree, ERROR_INSUFFICIENT_BUFFER},
+    Foundation::{LocalFree, ERROR_INSUFFICIENT_BUFFER, ERROR_NO_TOKEN, HANDLE},
     Security::{
         Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW},
-        GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+        GetTokenInformation, RevertToSelf, SecurityIdentification, TokenImpersonationLevel, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
     },
-    System::Threading::{GetCurrentProcess, OpenProcessToken},
+    System::{Pipes::ImpersonateNamedPipeClient, Threading::{GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken}},
 };
 
 struct LocalAllocation(*mut core::ffi::c_void);
@@ -26,7 +26,11 @@ fn process_user_sid() -> io::Result<Vec<u16>> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: OpenProcessToken succeeded and transferred ownership of this handle.
-    let _owned_token = unsafe { OwnedHandle::from_raw_handle(token) };
+    let owned_token = unsafe { OwnedHandle::from_raw_handle(token) };
+    user_sid(owned_token.as_raw_handle())
+}
+
+fn user_sid(token: HANDLE) -> io::Result<Vec<u16>> {
     let mut size = 0;
     // SAFETY: A null zero-length buffer asks Windows to return the required size.
     unsafe { GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut size) };
@@ -84,4 +88,103 @@ pub(super) fn bind(path: &str) -> io::Result<NamedPipeServer> {
             .max_instances(1)
             .create_with_security_attributes_raw(path, (&mut attributes as *mut SECURITY_ATTRIBUTES).cast())
     }
+}
+
+struct Revert;
+
+impl Drop for Revert {
+    fn drop(&mut self) {
+        // SAFETY: This guard is only created after successful impersonation on this thread.
+        if unsafe { RevertToSelf() } == 0 {
+            std::process::abort();
+        }
+    }
+}
+
+fn thread_token() -> io::Result<OwnedHandle> {
+    let mut token = ptr::null_mut();
+    // SAFETY: The current thread pseudo-handle and writable output are valid.
+    if unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: Successful OpenThreadToken returns an owned handle.
+    Ok(unsafe { OwnedHandle::from_raw_handle(token) })
+}
+
+pub(super) fn authorize_peer(pipe: &NamedPipeServer) -> io::Result<()> {
+    let expected = process_user_sid()?;
+    match thread_token() {
+        Err(error) if error.raw_os_error() == Some(ERROR_NO_TOKEN as i32) => {}
+        Err(error) => return Err(error),
+        Ok(_) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, "thread already impersonating")),
+    }
+    // SAFETY: The connected pipe handle stays live throughout this synchronous function.
+    if unsafe { ImpersonateNamedPipeClient(pipe.as_raw_handle()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _revert = Revert;
+    let token = thread_token()?;
+    let mut level = 0i32;
+    let mut written = 0;
+    // SAFETY: The token is live and the buffer is the Win32 enum's size and alignment.
+    if unsafe {
+        GetTokenInformation(token.as_raw_handle(), TokenImpersonationLevel,
+            (&mut level as *mut i32).cast(), mem::size_of_val(&level) as u32, &mut written)
+    } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if level != SecurityIdentification || user_sid(token.as_raw_handle())? != expected {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "invalid pipe peer identity"));
+    }
+    Ok(())
+}
+
+const MAX_PROTECTED_ROOT: usize = 4096;
+
+pub(super) fn protect_root(root: &[u8; 32]) -> io::Result<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
+    if *root == [0; 32] {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid root"));
+    }
+    let input = CRYPT_INTEGER_BLOB { cbData: 32, pbData: root.as_ptr().cast_mut() };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: DPAPI reads the input and returns a LocalFree-owned output.
+    if unsafe { CryptProtectData(&input, ptr::null(), ptr::null(), ptr::null(), ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _allocation = LocalAllocation(output.pbData.cast());
+    if output.pbData.is_null() || !(1..=MAX_PROTECTED_ROOT).contains(&(output.cbData as usize)) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid protected root"));
+    }
+    // SAFETY: DPAPI reports the allocation length and the guard keeps it live.
+    Ok(unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec())
+}
+
+pub(super) fn unprotect_root(protected: &[u8]) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
+    use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
+    use zeroize::{Zeroize, Zeroizing};
+    if !(1..=MAX_PROTECTED_ROOT).contains(&protected.len()) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid protected root"));
+    }
+    let input = CRYPT_INTEGER_BLOB { cbData: protected.len() as u32, pbData: protected.as_ptr().cast_mut() };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: DPAPI reads the input and returns a LocalFree-owned output.
+    if unsafe { CryptUnprotectData(&input, ptr::null_mut(), ptr::null(), ptr::null(), ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let _allocation = LocalAllocation(output.pbData.cast());
+    if output.pbData.is_null() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "missing root"));
+    }
+    // SAFETY: DPAPI reports the length of its writable, exclusively owned output.
+    let plain = unsafe { std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize) };
+    let mut root = Zeroizing::new([0; 32]);
+    if plain.len() == root.len() {
+        root.copy_from_slice(plain);
+    }
+    plain.zeroize();
+    if *root == [0; 32] {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid root"));
+    }
+    Ok(root)
 }

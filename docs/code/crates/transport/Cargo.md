@@ -38,3 +38,7 @@ Suggested reading, link unchecked: [Microsoft named pipe security](https://learn
 
 ## 13. Self-assessment
 Explain why the DACL and handshake solve different problems and how the handle lifetime enforces the instance limit.
+
+## Current implementation
+
+Windows API feature flags expose named-pipe peer impersonation and DPAPI through the existing windows-sys dependency.

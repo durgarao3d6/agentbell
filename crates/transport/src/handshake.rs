@@ -43,12 +43,21 @@ pub async fn client(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), root: &[
 }
 
 pub async fn server(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), root: &[u8;32]) -> io::Result<DirectionalKeys> {
+    server_checked(stream, root, |_| Ok(())).await
+}
+
+pub(crate) async fn server_checked<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    root: &[u8; 32],
+    verify_peer: impl FnOnce(&S) -> io::Result<()>,
+) -> io::Result<DirectionalKeys> {
     timeout(DEADLINE, async {
         if stream.read_u8().await? != VERSION {
             return Err(io::Error::new(io::ErrorKind::InvalidData,"unsupported handshake"));
         }
         let mut c = [0;32];
         stream.read_exact(&mut c).await?;
+        verify_peer(stream)?;
         let s = nonce()?;
         let keys = connection_keys(root,&c,&s)?;
         stream.write_all(&s).await?;

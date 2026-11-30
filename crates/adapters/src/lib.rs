@@ -1,6 +1,7 @@
 //! Passive normalization only. No transport, hook installation or approval.
 use agentbell_domain::event::{Agent, EventKind, Id, SessionKey, Source};
 use serde::Deserialize;
+use std::io::{self, Read};
 
 pub const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
 
@@ -74,9 +75,44 @@ pub fn normalize(
     Ok(Some(Observation { key: SessionKey { agent, source, id }, kind }))
 }
 
+/// Read a bounded Codex CLI hook and serialize only fields accepted by the receiver.
+pub fn codex_cli_request(
+    mut input: impl Read,
+    hook: &str,
+    delivery: &Id,
+) -> io::Result<Option<Vec<u8>>> {
+    let mut payload = Vec::new();
+    input.by_ref().take((MAX_PAYLOAD_BYTES + 1) as u64).read_to_end(&mut payload)?;
+    let observation = normalize(Agent::Codex, Source::Cli, hook, &payload)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid Codex hook payload"))?;
+    let Some(observation) = observation else { return Ok(None) };
+    let minimal = serde_json::json!({
+        "session_id": observation.key.id.as_str(),
+        "hook_event_name": hook
+    });
+    Ok(Some(serde_json::to_vec(&serde_json::json!({
+        "delivery_id": delivery.as_str(),
+        "hook": hook,
+        "payload": minimal.to_string()
+    }))?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_request_excludes_private_fields_and_bounds_input() {
+        let delivery = Id::parse("event-1").unwrap();
+        let input = br#"{"session_id":"s1","hook_event_name":"Stop","prompt":"private"}"#;
+        let request = codex_cli_request(&input[..], "Stop", &delivery).unwrap().unwrap();
+        let decoded: serde_json::Value = serde_json::from_slice(&request).unwrap();
+        assert_eq!(decoded["delivery_id"], "event-1");
+        let payload: serde_json::Value = serde_json::from_str(decoded["payload"].as_str().unwrap()).unwrap();
+        assert_eq!(payload, serde_json::json!({"session_id":"s1","hook_event_name":"Stop"}));
+        assert!(codex_cli_request(io::repeat(b'x'), "Stop", &delivery).is_err());
+        assert!(codex_cli_request(&input[..], "SessionEnd", &delivery).unwrap().is_none());
+    }
 
     #[test]
     fn codex_discards_private_fields() {

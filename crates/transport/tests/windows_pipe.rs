@@ -47,7 +47,7 @@ async fn authenticated_exchange_persists_one_event() {
     let root = nonce().unwrap();
     let server = async {
         pipe.connect().await.unwrap();
-        let keys = handshake::server(&mut pipe, &root).await.unwrap();
+        let keys = windows::authenticate_peer(&mut pipe, &root).await.unwrap();
         let connection = AuthorizedConnection::new(*keys.request, *keys.response, Agent::Codex, Source::Cli).unwrap();
         let store = Store::open(Path::new(":memory:")).unwrap();
         async_connection::serve(pipe, connection, store).await.unwrap()
@@ -61,4 +61,36 @@ async fn authenticated_exchange_persists_one_event() {
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].sequence(), 1);
     windows::bind_local(&instance).unwrap();
+}
+
+#[test]
+fn dpapi_round_trip_and_rejects_tampering() {
+    use agentbell_transport::windows;
+    let root = nonce().unwrap();
+    let mut protected = windows::protect_root(&root).unwrap();
+    assert_eq!(*windows::unprotect_root(&protected).unwrap(), root);
+    protected.truncate(protected.len() / 2);
+    assert!(windows::unprotect_root(&protected).is_err());
+    assert!(windows::protect_root(&[0; 32]).is_err());
+}
+
+#[tokio::test]
+async fn peer_authorization_rejects_anonymous_client() {
+    use agentbell_transport::windows;
+    let mut instance = String::new();
+    for byte in &nonce().unwrap()[..16] {
+        write!(&mut instance, "{byte:02x}").unwrap();
+    }
+    let mut pipe = windows::bind_local(&instance).unwrap();
+    let root = nonce().unwrap();
+    let server = async move {
+        pipe.connect().await.unwrap();
+        assert!(windows::authenticate_peer(&mut pipe, &root).await.is_err());
+    };
+    let client = async {
+        let path = format!(r"\\.\pipe\AgentBell-{}", instance);
+        let mut client = ClientOptions::new().security_qos_flags(0x0010_0000).open(path).unwrap();
+        assert!(handshake::client(&mut client, &root).await.is_err());
+    };
+    timeout(Duration::from_secs(5), async { tokio::join!(server, client); }).await.unwrap();
 }

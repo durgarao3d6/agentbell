@@ -38,3 +38,7 @@ Suggested reading, link unchecked: [Microsoft named pipe security](https://learn
 
 ## 13. Self-assessment
 Explain why the DACL and handshake solve different problems and how the handle lifetime enforces the instance limit.
+
+## Current implementation
+
+authorize_peer snapshots the process SID before checking that the current thread has no impersonation token. It impersonates the pipe client synchronously, reads an identification-level token and compares its SID. Revert runs on each exit and aborts on failure to prevent continued work under an unknown token. protect_root and unprotect_root call user-scoped DPAPI without UI, bound the blob size, free native outputs, and zeroize native plaintext. They do not persist or select credentials.

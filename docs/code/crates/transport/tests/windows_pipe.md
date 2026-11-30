@@ -42,3 +42,7 @@ Explain which caller establishes OS authorization, what permits the event to be 
 ## Windows creation boundary
 
 The authenticated exchange uses the explicit current-user DACL. A second bind must fail while the first handle is open. A bind after the client and server are dropped checks cleanup.
+
+## Current implementation
+
+The same-user exchange now uses authenticate_peer. The anonymous client case exercises rejection against a real pipe. The DPAPI test decrypts a synthetic random root and rejects a truncated blob and a zero root.
