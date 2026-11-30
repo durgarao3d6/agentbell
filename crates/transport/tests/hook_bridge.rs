@@ -2,8 +2,32 @@
 
 use agentbell_domain::event::{Agent, Source};
 use agentbell_persistence::Store;
-use agentbell_transport::{async_connection, connection::AuthorizedConnection, keys::nonce, windows};
+use agentbell_transport::{async_connection, connection::AuthorizedConnection, keys::nonce, windows, windows_credentials::Integration};
 use std::{io::Write, path::Path, process::{Command, Stdio}, time::Duration};
+
+struct VaultFixture<'a>(Integration, &'a str);
+
+impl Drop for VaultFixture<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.revoke(self.1);
+    }
+}
+
+#[test]
+fn vault_isolates_identity_and_rotates_and_revokes() {
+    let instance: String = nonce().unwrap()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
+    let codex = Integration::CodexCli;
+    let _cleanup = VaultFixture(codex, &instance);
+    assert!(codex.load(&instance).is_err());
+    codex.rotate(&instance).unwrap();
+    let first = codex.load(&instance).unwrap();
+    assert!(Integration::AntigravityCli.load(&instance).is_err());
+    codex.rotate(&instance).unwrap();
+    assert!(*first != *codex.load(&instance).unwrap());
+    codex.revoke(&instance).unwrap();
+    codex.revoke(&instance).unwrap();
+    assert!(codex.load(&instance).is_err());
+}
 
 #[tokio::test]
 async fn supplied_hook_executable_delivers_both_vendor_events() {
@@ -14,23 +38,20 @@ async fn supplied_hook_executable_delivers_both_vendor_events() {
             br#"{"conversationId":"fixture","prompt":"private"}"#.as_slice()),
     ];
     for (vendor, agent, source, input) in cases {
-        let root = nonce().unwrap();
         let instance: String = nonce().unwrap()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
-        let path = std::env::temp_dir().join(format!("agentbell-bridge-{instance}.dpapi"));
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).unwrap();
-        file.write_all(&windows::protect_root(&root).unwrap()).unwrap();
-        drop(file);
+        let integration = Integration::parse(vendor).unwrap();
+        let _cleanup = VaultFixture(integration, &instance);
+        integration.rotate(&instance).unwrap();
+        let root = integration.load(&instance).unwrap();
         let pipe = windows::bind_local(&instance).unwrap();
+        let child_instance = instance.clone();
         let child = tokio::task::spawn_blocking(move || {
             let mut child = Command::new(env!("CARGO_BIN_EXE_agentbell-hook"))
-                .args([vendor, "Stop", &instance])
-                .arg(&path)
+                .args([vendor, "Stop", &child_instance])
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
                 .spawn().unwrap();
             child.stdin.take().unwrap().write_all(input).unwrap();
-            let output = child.wait_with_output().unwrap();
-            std::fs::remove_file(path).unwrap();
-            output
+            child.wait_with_output().unwrap()
         });
         let server = async {
             let (pipe, keys) = windows::accept_authenticated(pipe, &root, std::future::pending())
@@ -55,8 +76,9 @@ async fn supplied_hook_executable_delivers_both_vendor_events() {
 
 #[test]
 fn missing_provisioning_keeps_hook_neutral() {
+    let instance: String = nonce().unwrap()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
     let mut child = Command::new(env!("CARGO_BIN_EXE_agentbell-hook"))
-        .args(["codex-cli", "Stop", "0123456789abcdef0123456789abcdef", "relative.dpapi"])
+        .args(["codex-cli", "Stop", &instance])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
         .spawn().unwrap();
     child.stdin.take().unwrap().write_all(br#"{"session_id":"fixture","hook_event_name":"Stop"}"#).unwrap();
@@ -64,4 +86,13 @@ fn missing_provisioning_keeps_hook_neutral() {
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
     assert!(output.stderr.is_empty());
+}
+
+#[tokio::test]
+async fn unprovisioned_listener_fails_before_binding() {
+    let instance: String = nonce().unwrap()[..16].iter().map(|byte| format!("{byte:02x}")).collect();
+    let result = Integration::CodexCli
+        .serve(&instance, Path::new(":memory:"), std::future::pending()).await;
+    assert_eq!(result.unwrap_err().raw_os_error(), Some(1168)); // ERROR_NOT_FOUND
+    windows::bind_local(&instance).unwrap();
 }

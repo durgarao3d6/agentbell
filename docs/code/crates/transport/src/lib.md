@@ -13,3 +13,7 @@ https://doc.rust-lang.org/std/io/trait.Read.html (partial reads); https://www.rf
 ## Windows creation boundary
 
 The Windows-only module declaration isolates the Win32 FFI and grants it the sole unsafe lint exception.
+
+## Windows Credential Manager
+
+The windows_credentials module provides safe, typed access to the Windows credential lifecycle. The unsafe Win32 calls remain inside windows_boundary.

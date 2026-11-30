@@ -188,3 +188,63 @@ pub(super) fn unprotect_root(protected: &[u8]) -> io::Result<zeroize::Zeroizing<
     }
     Ok(root)
 }
+
+pub(super) fn write_credential(target: &[u16], protected: &[u8]) -> io::Result<()> {
+    use windows_sys::Win32::Security::Credentials::{CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
+    let credential = CREDENTIALW {
+        Type: CRED_TYPE_GENERIC,
+        TargetName: target.as_ptr().cast_mut(),
+        CredentialBlobSize: protected.len().try_into().map_err(|_| io::Error::other("credential too large"))?,
+        CredentialBlob: protected.as_ptr().cast_mut(),
+        Persist: CRED_PERSIST_LOCAL_MACHINE,
+        ..CREDENTIALW::default()
+    };
+    // SAFETY: The internal caller supplies a NUL-terminated target and valid input bytes.
+    if unsafe { CredWriteW(&credential, 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+pub(super) fn read_credential(target: &[u16]) -> io::Result<zeroize::Zeroizing<[u8; 32]>> {
+    use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC};
+
+    struct Credential(*mut CREDENTIALW);
+    impl Drop for Credential {
+        fn drop(&mut self) {
+            // SAFETY: The guard owns a successful CredReadW allocation.
+            unsafe { CredFree(self.0.cast()) };
+        }
+    }
+
+    let mut credential = ptr::null_mut();
+    // SAFETY: The target is NUL-terminated and credential is a writable output.
+    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if credential.is_null() {
+        return Err(io::Error::other("missing credential"));
+    }
+    let allocation = Credential(credential);
+    // SAFETY: CredReadW succeeded and the allocation remains live.
+    let entry = unsafe { &*allocation.0 };
+    let size = entry.CredentialBlobSize as usize;
+    if entry.CredentialBlob.is_null() || !(1..=MAX_PROTECTED_ROOT).contains(&size) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid credential size"));
+    }
+    // SAFETY: CredReadW provides size bytes and the guard owns their allocation.
+    let protected = unsafe { std::slice::from_raw_parts(entry.CredentialBlob, size) };
+    unprotect_root(protected)
+}
+
+pub(super) fn delete_credential(target: &[u16]) -> io::Result<()> {
+    use windows_sys::Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::{CredDeleteW, CRED_TYPE_GENERIC}};
+    // SAFETY: The target points to the internal NUL-terminated UTF-16 key.
+    if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_NOT_FOUND as i32) {
+            return Err(error);
+        }
+    }
+    Ok(())
+}

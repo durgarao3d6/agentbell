@@ -42,3 +42,7 @@ Explain why the DACL and handshake solve different problems and how the handle l
 ## Current implementation
 
 authorize_peer snapshots the process SID before checking that the current thread has no impersonation token. It impersonates the pipe client synchronously, reads an identification-level token and compares its SID. Revert runs on each exit and aborts on failure to prevent continued work under an unknown token. protect_root and unprotect_root call user-scoped DPAPI without UI, bound the blob size, free native outputs, and zeroize native plaintext. They do not persist or select credentials.
+
+## Windows Credential Manager
+
+write_credential calls CredWriteW with a user-local persistence setting and DPAPI ciphertext. read_credential owns the CredReadW allocation with a CredFree guard, validates the reported blob size, then unwraps it. delete_credential treats a missing entry as already revoked. The FFI functions only receive the typed module's NUL-terminated names.

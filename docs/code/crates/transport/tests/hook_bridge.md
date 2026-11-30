@@ -19,7 +19,7 @@ A native plugin could avoid subprocess launch overhead. A small hook subprocess 
 This code targets the Windows Codex CLI and Antigravity CLI or desktop fixture paths. Each configured pipe and root is selected outside the payload.
 
 ## 7. Walkthrough
-The positive test creates a unique fixture file containing a user-scoped DPAPI blob and starts the actual Windows executable for each vendor. The server authenticates the child, accepts its framed data, and checks one session under the configured identity. The child checks cover silent exit. The negative test rejects a relative credential path and confirms silence and a successful exit. No actual hook configuration is accessed.
+The positive test creates a unique vault entry containing a user-scoped DPAPI blob and starts the actual Windows executable for each vendor. The server authenticates the child, accepts its framed data, and checks one session under the configured identity. The child checks cover silent exit. The negative test rejects an unprovisioned credential and confirms silence and a successful exit. No actual hook configuration is accessed.
 
 ## 8. Alternatives and trade-offs
 A persistent retry queue could survive process exit but would need retention and protected storage. This bridge allows one bounded retry during a single invocation.
@@ -38,3 +38,7 @@ Suggested reading, links unchecked. [Rust process documentation](https://doc.rus
 
 ## 13. Self-assessment
 Explain the process and transport deadlines, where the delivery ID is chosen, and why one neutral outcome can accompany several different transport outcomes.
+
+## Windows Credential Manager
+
+The current fixture provisions uniquely named Credential Manager entries and uses a drop guard to remove them. It checks root replacement, source isolation, repeated revocation, refusal to start an unprovisioned listener, and real child process delivery for each vendor.

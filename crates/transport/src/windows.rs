@@ -6,7 +6,7 @@ use std::{future::Future, io, path::Path, time::Duration};
 use tokio::io::AsyncReadExt;
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer};
 
-fn pipe_path(instance: &str) -> io::Result<String> {
+pub(crate) fn pipe_path(instance: &str) -> io::Result<String> {
     if instance.len() != 32 || !instance.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid instance"));
     }

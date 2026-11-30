@@ -20,18 +20,19 @@ fn main() {
 fn run() -> std::io::Result<()> {
     use agentbell_adapters::{antigravity_request, codex_cli_request};
     use agentbell_domain::event::{Id, Source};
-    use agentbell_transport::{client::Receipt, keys::nonce, windows};
-    use std::{fmt::Write, io, path::Path, time::Duration};
+    use agentbell_transport::{client::Receipt, keys::nonce, windows, windows_credentials::Integration};
+    use std::{fmt::Write, io, time::Duration};
 
     let mut args = std::env::args_os().skip(1);
     let Some(vendor) = args.next() else { return Ok(()) };
     let Some(hook) = args.next() else { return Ok(()) };
     let Some(instance) = args.next() else { return Ok(()) };
-    let Some(credential) = args.next() else { return Ok(()) };
     if args.next().is_some() { return Ok(()) }
     let (Some(vendor), Some(hook), Some(instance)) = (vendor.to_str(), hook.to_str(), instance.to_str()) else {
         return Ok(());
     };
+
+    let Some(integration) = Integration::parse(vendor) else { return Ok(()) };
 
     let mut delivery = String::with_capacity(64);
     for byte in nonce()? {
@@ -39,14 +40,13 @@ fn run() -> std::io::Result<()> {
     }
     let delivery = Id::parse(&delivery).expect("valid generated event ID");
     let input = io::stdin().lock();
-    let request = match vendor {
-        "codex-cli" => codex_cli_request(input, hook, &delivery)?,
-        "antigravity-cli" => antigravity_request(input, Source::Cli, hook, &delivery)?,
-        "antigravity-desktop" => antigravity_request(input, Source::Desktop, hook, &delivery)?,
-        _ => return Ok(()),
+    let request = match integration {
+        Integration::CodexCli => codex_cli_request(input, hook, &delivery)?,
+        Integration::AntigravityCli => antigravity_request(input, Source::Cli, hook, &delivery)?,
+        Integration::AntigravityDesktop => antigravity_request(input, Source::Desktop, hook, &delivery)?,
     };
     let Some(request) = request else { return Ok(()) };
-    let root = windows::load_protected_root(Path::new(&credential))?;
+    let root = integration.load(instance)?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(async {
         let _ = tokio::time::timeout(Duration::from_millis(2_500), async {
