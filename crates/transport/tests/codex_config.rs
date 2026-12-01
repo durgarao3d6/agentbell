@@ -181,6 +181,7 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
     Integration::CodexCli
         .rotate(&installation.instance)
         .unwrap();
+    bridge_preflight(&installation).await;
     let listener = Listener::start(
         Integration::CodexCli,
         installation.instance.clone(),
@@ -247,6 +248,10 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
         Integration::CodexCli.load(&installation.instance).is_ok(),
         "fixture credential missing after vendor execution"
     );
+    assert_eq!(
+        listener.status(),
+        agentbell_transport::windows_lifecycle::Status::Running
+    );
     assert_observed_session(&journal);
     installation.transaction.rollback().unwrap();
     run_vendor(&executable, &installation, &model.url).await;
@@ -270,6 +275,63 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
 }
 
 const PRIVATE_MARKER: &str = "fixture-private-prompt-must-not-enter-agentbell-journal";
+
+async fn bridge_preflight(installation: &Installation) {
+    let journal = installation._directory.0.join("preflight.sqlite3");
+    let listener = Listener::start(
+        Integration::CodexCli,
+        installation.instance.clone(),
+        journal.clone(),
+    )
+    .await
+    .unwrap();
+    let mut command = vendor_command(
+        Path::new("cmd.exe"),
+        &installation.profile,
+        &installation.project,
+    );
+    command.arg("/C").raw_arg(format!(
+        "\"{} codex-cli Stop {}\"",
+        installation.bridge.to_str().unwrap().replace('\\', "/"),
+        installation.instance
+    ));
+    let worker = tokio::task::spawn_blocking(move || {
+        let mut process = VendorProcess(
+            command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        process
+            .0
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"session_id":"preflight","hook_event_name":"Stop"}"#)
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = process.0.try_wait().unwrap() {
+                assert!(status.success());
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "bridge preflight deadline"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    });
+    worker.await.unwrap();
+    listener.shutdown().await.unwrap();
+    assert_eq!(
+        Store::open(&journal).unwrap().sessions().unwrap().len(),
+        1,
+        "copied bridge must deliver with the isolated vendor environment"
+    );
+}
 
 fn assert_observed_session(journal: &Path) {
     let sessions = Store::open(journal).unwrap().sessions().unwrap();
