@@ -252,6 +252,15 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
         listener.status(),
         agentbell_transport::windows_lifecycle::Status::Running
     );
+    if Store::open(&journal)
+        .unwrap()
+        .sessions()
+        .unwrap()
+        .is_empty()
+    {
+        diagnose_runtime(&executable, &installation, &model.url).await;
+        panic!("CLI hooks produced no journal observations; runtime diagnosis is not acceptance");
+    }
     assert_observed_session(&journal);
     installation.transaction.rollback().unwrap();
     run_vendor(&executable, &installation, &model.url).await;
@@ -275,6 +284,53 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
 }
 
 const PRIVATE_MARKER: &str = "fixture-private-prompt-must-not-enter-agentbell-journal";
+
+async fn diagnose_runtime(executable: &Path, installation: &Installation, url: &str) {
+    let (executable, profile, project, url) = (
+        executable.to_owned(),
+        installation.profile.clone(),
+        installation.project.clone(),
+        url.to_owned(),
+    );
+    tokio::task::spawn_blocking(move || {
+        let mut rpc = Rpc::start(&executable, &profile, &project);
+        let thread = rpc.call("thread/start", json!({"cwd":project,"approvalPolicy":"never","sandbox":"read-only","config":{
+            "model_provider":"agentbell_fixture","model":"mock-model","model_providers":{"agentbell_fixture":{
+                "name":"AgentBell fixture","base_url":url,"wire_api":"responses","supports_websockets":false,"requires_openai_auth":false,"request_max_retries":0,"stream_max_retries":0
+            }}
+        }}));
+        let id = &thread["thread"]["id"];
+        let listed = rpc.call("hooks/list", json!({"threadId":id}));
+        let hooks = listed["data"][0]["hooks"].as_array().unwrap();
+        eprintln!("diagnostic runtime hooks: count={}, all_trusted={}", hooks.len(), hooks.iter().all(|h| h["trustStatus"] == "trusted"));
+        rpc.call("turn/start", json!({"threadId":id,"input":[{"type":"text","text":PRIVATE_MARKER,"text_elements":[]}]}));
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        for _ in 0..128 {
+            let message = rpc.messages.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).expect("bounded diagnostic turn");
+            hook_diagnostic(&message);
+            assert!(message.get("id").is_none(), "unexpected diagnostic vendor request");
+            if message["method"] == "turn/completed" { return; }
+        }
+        panic!("diagnostic notification limit");
+    }).await.unwrap();
+}
+
+fn hook_diagnostic(message: &Value) {
+    if message["method"] != "hook/completed" {
+        return;
+    }
+    let run = &message["params"]["run"];
+    let status = match run["status"].as_str() {
+        Some("completed") => "completed",
+        Some("failed") => "failed",
+        Some("blocked") => "blocked",
+        Some("stopped") => "stopped",
+        _ => "other",
+    };
+    let entries = run["entries"].to_string().to_ascii_lowercase();
+    eprintln!("diagnostic hook: status={status}, entries={}, missing={}, denied={}, invalid={}, timeout={}, pipe={}", run["entries"].as_array().map_or(0, Vec::len),
+        entries.contains("not found") || entries.contains("not recognized") || entries.contains("cannot find"), entries.contains("denied"), entries.contains("invalid"), entries.contains("timed out"), entries.contains("pipe"));
+}
 
 async fn bridge_preflight(installation: &Installation) {
     let journal = installation._directory.0.join("preflight.sqlite3");
@@ -521,6 +577,7 @@ impl Rpc {
                 .messages
                 .recv_timeout(remaining)
                 .expect("bounded vendor RPC response");
+            hook_diagnostic(&message);
             if message.get("id") == Some(&json!(id)) {
                 assert!(message.get("error").is_none(), "vendor rejected {method}");
                 return message.get("result").expect("vendor RPC result").clone();
