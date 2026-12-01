@@ -83,6 +83,7 @@ dependencies = [
  "agentbell-protocol",
  "getrandom",
  "hmac",
+ "serde_json",
  "sha2 0.10.9",
  "tokio",
  "windows-sys",

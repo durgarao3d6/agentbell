@@ -8,6 +8,7 @@ permissions:
 jobs:
   domain:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable
@@ -19,3 +20,16 @@ jobs:
       - name: Verify remote pipe rejection with an SMB positive control
         run: cargo test -p agentbell-transport --test windows_remote --locked -- --ignored --exact remote_transport_is_available_but_production_pipe_rejects_it
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Verify generated configuration with pinned Codex
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:RUNNER_TEMP 'agentbell-codex-0.172.0'
+          New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+          $archive = Join-Path $fixture 'codex.zip'
+          Invoke-WebRequest 'https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-x86_64-pc-windows-msvc.exe.zip' -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne 'c4292fc0414fc78682e733ff570ddec377922ebe1a29925a6d5bcc5aeff43ea0') { throw 'Codex release digest mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $fixture
+          $env:AGENTBELL_CODEX_EXE = Join-Path $fixture 'codex-x86_64-pc-windows-msvc.exe'
+          cargo test -p agentbell-transport --test codex_config --locked -- --ignored --exact real_codex_discovers_installed_hooks_and_observes_rollback
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

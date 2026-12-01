@@ -56,3 +56,5 @@ The Windows dependency enables the Credential Manager API surface through Win32_
 ## Windows file transactions
 
 Win32_Storage_FileSystem exposes CreateFileW, ReplaceFileW and MoveFileExW through the existing locked windows-sys package. This adds an API feature, not a new package or an automatic install action. The unsafe calls remain isolated in windows_boundary; safe code owns bounded snapshots and recovery policy. Run Windows transaction fixtures and the full workspace checks after changing this feature set.
+
+The serde_json development dependency supports structured RPC requests/responses in the real Codex configuration fixture. It is already present in the resolved graph; the root lockfile records the new direct development edge. Production transport adds no JSON-RPC service or vendor executable dependency. The pinned vendor binary is downloaded and checked only by the explicitly selected CI fixture.
