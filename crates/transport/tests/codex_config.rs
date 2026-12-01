@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
+    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver},
@@ -128,6 +129,21 @@ impl Installation {
             InstallPlan::new(None, Target::CodexCli, &instance, bridge.to_str().unwrap()).unwrap();
         let transaction = Transaction::prepare(&profile.join("hooks.json"), &plan).unwrap();
         transaction.commit().unwrap();
+        // Match the pinned vendor's raw cmd.exe wrapping, not Rust's normal
+        // argument quoting. Empty input is deliberately a passive bridge no-op.
+        let commands: Value = serde_json::from_slice(plan.preview()).unwrap();
+        let command = commands["hooks"]["Stop"][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap();
+        let output = Command::new("cmd.exe")
+            .arg("/C")
+            .raw_arg(format!("\"{command}\""))
+            .current_dir(&project)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "vendor shell must launch bridge");
+        assert!(output.stdout.is_empty() && output.stderr.is_empty());
 
         Self {
             _directory: fixture,
