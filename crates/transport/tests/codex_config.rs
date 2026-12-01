@@ -118,6 +118,10 @@ impl Installation {
         let project = fixture.0.join("project");
         fs::create_dir_all(&profile).unwrap();
         fs::create_dir(&project).unwrap();
+        // Windows temp_dir may return an 8.3 alias. Use one canonical identity
+        // for both app-server trust registration and CLI runtime discovery.
+        let profile = fs::canonicalize(profile).unwrap();
+        let project = fs::canonicalize(project).unwrap();
         fs::write(
             profile.join("config.toml"),
             "[features]\nhooks = true\n[analytics]\nenabled = false\n",
