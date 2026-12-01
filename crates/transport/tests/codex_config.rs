@@ -253,13 +253,26 @@ async fn run_vendor(executable: &Path, installation: &Installation, url: &str) {
         "exec",
         "--skip-git-repo-check",
         "-c",
-        &format!("openai_base_url={}", json!(url)),
+        "model_provider=\"agentbell_fixture\"",
+        "-c",
+        "model_providers.agentbell_fixture.name=\"AgentBell fixture\"",
+        "-c",
+        &format!("model_providers.agentbell_fixture.base_url={}", json!(url)),
+        "-c",
+        "model_providers.agentbell_fixture.wire_api=\"responses\"",
+        "-c",
+        "model_providers.agentbell_fixture.supports_websockets=false",
+        "-c",
+        "model_providers.agentbell_fixture.requires_openai_auth=false",
+        "-c",
+        "model_providers.agentbell_fixture.request_max_retries=0",
+        "-c",
+        "model_providers.agentbell_fixture.stream_max_retries=0",
         "-c",
         "model=\"mock-model\"",
         PRIVATE_MARKER,
     ]);
     command
-        .env("CODEX_API_KEY", "synthetic-fixture-no-real-key")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

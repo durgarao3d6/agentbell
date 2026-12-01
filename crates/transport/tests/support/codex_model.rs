@@ -98,7 +98,14 @@ fn respond(mut stream: TcpStream) {
     let headers = std::str::from_utf8(&headers).unwrap();
     assert!(
         headers.starts_with("POST /v1/responses HTTP/1.1\r\n"),
-        "unexpected fixture route"
+        "unexpected fixture route: {}",
+        headers
+            .lines()
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(160)
+            .collect::<String>()
     );
     assert!(
         !headers.to_ascii_lowercase().contains("transfer-encoding:"),

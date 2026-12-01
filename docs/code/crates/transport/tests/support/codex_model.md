@@ -20,10 +20,12 @@ The response contains fixed response.created, response.output_item.done and resp
 ## Alternatives, production limits and debugging
 A production server needs a complete HTTP parser, routing, authentication and robust concurrency. This helper intentionally rejects chunked transfer, other methods/routes and oversized input, and is reachable only on the local test machine. It is not reusable as an application service. A maintained HTTP mock library could simplify richer scenarios at the cost of more test dependencies.
 
-The native parent test requires exactly three served requests for its untrusted, trusted and rolled-back runs. A model-service route change must fail visibly; do not accept every route to hide incompatibility. Cross-target clippy can check types but cannot establish Windows runtime behavior. Inspect fixed assertion categories rather than logging request bodies. No real API credential is necessary; the vendor receives a fixed dummy fixture key.
+The native parent test requires exactly three served requests for its untrusted, trusted and rolled-back runs. A model-service route change must fail visibly; do not accept every route to hide incompatibility. Cross-target clippy can check types but cannot establish Windows runtime behavior. Inspect fixed assertion categories rather than logging request bodies. No real API credential is necessary; the custom fixture provider requires no key or login.
 
 ## Exercises and self-assessment
 Predict what happens with duplicate Content-Length, an incomplete body or a ninth request. Build an independent bounded local echo fixture. Diagnose a client that changes to chunked requests without weakening production security claims. Transfer deterministic response testing to a payment-client sandbox and explain why it cannot prove real settlement. Distinguish vendor lifecycle coverage, model intelligence, external-service acceptance and AgentBell persistence evidence.
 
 ## References
 Reviewed 2026-12-01: [Codex 0.172.0 response test helpers](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/tests/common/responses.rs), the SSE event shapes used by its own runtime tests. Suggested unchecked references: Rust TcpListener/TcpStream documentation for nonblocking accept and timeouts; MDN server-sent events for event-stream framing. This fixture is not a general HTTP specification implementation.
+
+Unexpected route diagnostics contain only the first request line, capped at 160 characters; headers and request bodies remain excluded. The parent configures a custom Responses provider with WebSockets disabled and retries zero, matching this helper's deliberately narrow HTTP contract. It does not relax the route assertion to make an unknown transport pass.
