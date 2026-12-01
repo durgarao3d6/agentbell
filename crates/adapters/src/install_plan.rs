@@ -256,7 +256,7 @@ fn executable_path(path: &str) -> Result<String, PlanError> {
         || &bytes[1..3] != b":/"
         || !bytes[3..]
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(b))
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-~".contains(b))
         || !path
             .rsplit('/')
             .next()

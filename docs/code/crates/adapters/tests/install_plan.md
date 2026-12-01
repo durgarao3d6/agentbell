@@ -44,3 +44,5 @@ The source guide links the official vendor schemas checked during implementation
 Explain which assertion detects lost unrelated hooks, why duplicate JSON members are rejected, and why a no-op installation must not uninstall somebody else's existing configuration.
 
 The raw-token regression uses a decimal beyond f64 precision, an integer beyond u64, negative zero, escaped text and an existing hook group containing a high-precision field. For all three targets it requires the original unrelated object and group text to appear unchanged, then checks exact rollback and idempotence. Comparing parsed floats on both sides would miss the original rounding bug; literal-token assertions detect it.
+
+The executable-path test also accepts a Windows short-name component RUNNER~1, as returned by the actual vendor CI fixture. The path remains drive-absolute; shell expansion inputs and quoted/space-containing paths remain separate rejected cases.

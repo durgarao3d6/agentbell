@@ -48,3 +48,5 @@ Verified on 2026-11-30: [Codex hooks](https://learn.chatgpt.com/docs/hooks), con
 Explain why an absent file differs from an empty object, why idempotence needs ownership rules, and what a pure plan cannot guarantee about disk writes. Implement conflict detection independently and justify every unsupported path case.
 
 The preservation pass is bounded by the same one-megabyte input/output limits. The recursive duplicate-key and nesting checks run first; raw subtree decoding does not bypass them. Numeric values outside the validation parser's supported range fail closed instead of being silently rewritten. Existing groups are emitted from RawValue, while only newly generated groups use ordinary Value serialization.
+
+Windows can return an existing short-name path such as Users/RUNNER~1 from GetTempPath. The token whitelist permits a literal tilde inside a drive-absolute path. It is not a home-directory expansion at that position; percent, dollar, backtick, whitespace and shell control characters remain rejected. This supports OS-provided short paths without claiming support for general quoted paths.

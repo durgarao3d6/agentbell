@@ -179,6 +179,13 @@ fn commands_reject_shell_expansion_relative_paths_and_other_executables() {
         r"C:\AgentBell\agentbell-hook.exe"
     )
     .is_ok());
+    assert!(InstallPlan::new(
+        None,
+        Target::CodexCli,
+        INSTANCE,
+        "C:/Users/RUNNER~1/AppData/Local/Temp/agentbell-hook.exe"
+    )
+    .is_ok());
     assert!(matches!(
         InstallPlan::new(None, Target::CodexCli, "bad", EXE),
         Err(PlanError::InvalidInstance)
