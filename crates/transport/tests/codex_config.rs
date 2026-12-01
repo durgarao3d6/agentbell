@@ -1,7 +1,17 @@
 #![cfg(windows)]
 
 use agentbell_adapters::install_plan::{InstallPlan, Target};
-use agentbell_transport::{keys::nonce, windows_installation::Transaction};
+use agentbell_domain::{
+    event::{Agent, Source},
+    session::Status,
+};
+use agentbell_persistence::Store;
+use agentbell_transport::{
+    keys::nonce, windows_credentials::Integration, windows_installation::Transaction,
+    windows_lifecycle::Listener,
+};
+#[path = "support/codex_model.rs"]
+mod codex_model;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -24,37 +34,19 @@ impl Drop for Fixture {
 #[test]
 #[ignore = "Requires the pinned Codex 0.172.0 Windows release supplied by CI"]
 fn real_codex_discovers_installed_hooks_and_observes_rollback() {
-    let executable =
-        PathBuf::from(std::env::var_os("AGENTBELL_CODEX_EXE").expect("pinned Codex path"));
-    let version = Command::new(&executable).arg("--version").output().unwrap();
-    assert!(version.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&version.stdout).trim(),
-        "codex-cli 0.172.0"
-    );
-    let instance: String = nonce().unwrap()[..16]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let fixture = Fixture(std::env::temp_dir().join(format!("agentbell-codex-{instance}")));
-    let profile = fixture.0.join("profile");
-    let project = fixture.0.join("project");
-    fs::create_dir_all(&profile).unwrap();
-    fs::create_dir(&project).unwrap();
-    fs::write(
-        profile.join("config.toml"),
-        "[features]\nhooks = true\n[analytics]\nenabled = false\n",
-    )
-    .unwrap();
-    let bridge = fixture.0.join("agentbell-hook.exe");
-    fs::copy(env!("CARGO_BIN_EXE_agentbell-hook"), &bridge).unwrap();
-    let plan =
-        InstallPlan::new(None, Target::CodexCli, &instance, bridge.to_str().unwrap()).unwrap();
-    let transaction = Transaction::prepare(&profile.join("hooks.json"), &plan).unwrap();
-    transaction.commit().unwrap();
+    let executable = pinned_executable();
+    let installation = Installation::new();
+    let Installation {
+        profile,
+        project,
+        bridge,
+        instance,
+        transaction,
+        ..
+    } = &installation;
     {
-        let mut codex = Rpc::start(&executable, &profile, &project);
-        let hooks = codex.list_hooks(&project);
+        let mut codex = Rpc::start(&executable, profile, project);
+        let hooks = codex.list_hooks(project);
         assert_eq!(hooks.len(), 5, "vendor must discover every generated hook");
         let names = [
             "sessionStart",
@@ -86,11 +78,243 @@ fn real_codex_discovers_installed_hooks_and_observes_rollback() {
     }
     transaction.rollback().unwrap();
     assert!(!profile.join("hooks.json").exists());
-    let mut codex = Rpc::start(&executable, &profile, &project);
+    let mut codex = Rpc::start(&executable, profile, project);
     assert!(
-        codex.list_hooks(&project).is_empty(),
+        codex.list_hooks(project).is_empty(),
         "rolled-back hooks must disappear"
     );
+}
+
+fn pinned_executable() -> PathBuf {
+    let executable =
+        PathBuf::from(std::env::var_os("AGENTBELL_CODEX_EXE").expect("pinned Codex path"));
+    let version = Command::new(&executable).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&version.stdout).trim(),
+        "codex-cli 0.172.0"
+    );
+    executable
+}
+
+struct Installation {
+    _directory: Fixture,
+    instance: String,
+    profile: PathBuf,
+    project: PathBuf,
+    bridge: PathBuf,
+    transaction: Transaction,
+}
+
+impl Installation {
+    fn new() -> Self {
+        let instance: String = nonce().unwrap()[..16]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let fixture = Fixture(std::env::temp_dir().join(format!("agentbell-codex-{instance}")));
+        let profile = fixture.0.join("profile");
+        let project = fixture.0.join("project");
+        fs::create_dir_all(&profile).unwrap();
+        fs::create_dir(&project).unwrap();
+        fs::write(
+            profile.join("config.toml"),
+            "[features]\nhooks = true\n[analytics]\nenabled = false\n",
+        )
+        .unwrap();
+        let bridge = fixture.0.join("agentbell-hook.exe");
+        fs::copy(env!("CARGO_BIN_EXE_agentbell-hook"), &bridge).unwrap();
+        let plan =
+            InstallPlan::new(None, Target::CodexCli, &instance, bridge.to_str().unwrap()).unwrap();
+        let transaction = Transaction::prepare(&profile.join("hooks.json"), &plan).unwrap();
+        transaction.commit().unwrap();
+
+        Self {
+            _directory: fixture,
+            instance,
+            profile,
+            project,
+            bridge,
+            transaction,
+        }
+    }
+}
+
+struct Root(String);
+impl Drop for Root {
+    fn drop(&mut self) {
+        let _ = Integration::CodexCli.revoke(&self.0);
+    }
+}
+
+#[tokio::test]
+#[ignore = "Requires the pinned Windows vendor runtime and uses only a fixed loopback response"]
+async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_rollback() {
+    let executable = pinned_executable();
+    let installation = Installation::new();
+    let journal = installation._directory.0.join("sessions.sqlite3");
+    Store::open(&journal)
+        .unwrap()
+        .claim_notification_batch()
+        .unwrap();
+    let _root = Root(installation.instance.clone());
+    Integration::CodexCli
+        .rotate(&installation.instance)
+        .unwrap();
+    let listener = Listener::start(
+        Integration::CodexCli,
+        installation.instance.clone(),
+        journal.clone(),
+    )
+    .await
+    .unwrap();
+    let model = codex_model::Model::start();
+    run_vendor(&executable, &installation, &model.url).await;
+    assert!(
+        Store::open(&journal)
+            .unwrap()
+            .sessions()
+            .unwrap()
+            .is_empty(),
+        "untrusted hooks must not execute"
+    );
+    {
+        let mut rpc = Rpc::start(&executable, &installation.profile, &installation.project);
+        let hooks = rpc.list_hooks(&installation.project);
+        assert_eq!(hooks.len(), 5);
+        let mut trusted = serde_json::Map::new();
+        for hook in hooks {
+            assert_eq!(hook["trustStatus"], "untrusted");
+            assert_eq!(hook["isManaged"], false);
+            assert_eq!(hook["timeoutSec"], 3);
+            assert_eq!(
+                fs::canonicalize(Path::new(hook["sourcePath"].as_str().unwrap())).unwrap(),
+                fs::canonicalize(installation.profile.join("hooks.json")).unwrap()
+            );
+            let command = hook["command"].as_str().unwrap();
+            let prefix = format!(
+                "{} codex-cli ",
+                installation.bridge.to_str().unwrap().replace('\\', "/")
+            );
+            let suffix = format!(" {}", installation.instance);
+            assert!(command.starts_with(&prefix) && command.ends_with(&suffix));
+            let event = &command[prefix.len()..command.len() - suffix.len()];
+            assert!(Target::CodexCli.hooks().contains(&event));
+            trusted.insert(
+                hook["key"].as_str().unwrap().to_owned(),
+                json!({"trusted_hash":hook["currentHash"]}),
+            );
+        }
+        // Trust only these explicitly checked, synthetic fixture definitions in
+        // the disposable profile. No trust bypass or tool approval is requested.
+        rpc.call("config/batchWrite", json!({"edits":[{"keyPath":"hooks.state","value":trusted,"mergeStrategy":"upsert"}],"reloadUserConfig":true}));
+    }
+    run_vendor(&executable, &installation, &model.url).await;
+    assert_observed_session(&journal);
+    installation.transaction.rollback().unwrap();
+    run_vendor(&executable, &installation, &model.url).await;
+    listener.shutdown().await.unwrap();
+    assert_observed_session(&journal);
+    let mut store = Store::open(&journal).unwrap();
+    let batch = store.claim_notification_batch().unwrap();
+    assert_eq!(batch.stops, 1);
+    assert_eq!(batch.input, 0);
+    assert_eq!(batch.errors, 0);
+    drop(store);
+    let bytes = fs::read(&journal).unwrap();
+    assert!(!bytes
+        .windows(PRIVATE_MARKER.len())
+        .any(|part| part == PRIVATE_MARKER.as_bytes()));
+    assert_eq!(
+        model.finish(),
+        3,
+        "each vendor run used the local fixed response"
+    );
+}
+
+const PRIVATE_MARKER: &str = "fixture-private-prompt-must-not-enter-agentbell-journal";
+
+fn assert_observed_session(journal: &Path) {
+    let sessions = Store::open(journal).unwrap().sessions().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].key().agent, Agent::Codex);
+    assert_eq!(sessions[0].key().source, Source::Cli);
+    assert_eq!(sessions[0].status(), Status::Ended);
+    assert_eq!(
+        sessions[0].sequence(),
+        4,
+        "four real vendor lifecycle observations"
+    );
+}
+
+async fn run_vendor(executable: &Path, installation: &Installation, url: &str) {
+    let mut command = vendor_command(executable, &installation.profile, &installation.project);
+    command.args([
+        "exec",
+        "--skip-git-repo-check",
+        "-c",
+        &format!("openai_base_url={}", json!(url)),
+        "-c",
+        "model=\"mock-model\"",
+        PRIVATE_MARKER,
+    ]);
+    command
+        .env("CODEX_API_KEY", "synthetic-fixture-no-real-key")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    tokio::task::spawn_blocking(move || {
+        let mut process = VendorProcess(command.spawn().unwrap());
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(status) = process.0.try_wait().unwrap() {
+                assert!(
+                    status.success(),
+                    "vendor fixture execution failed: {status}"
+                );
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                panic!("vendor execution deadline");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    })
+    .await
+    .unwrap();
+}
+
+struct VendorProcess(Child);
+impl Drop for VendorProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn vendor_command(executable: &Path, profile: &Path, project: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command.current_dir(project).env_clear();
+    for key in [
+        "SystemRoot",
+        "WINDIR",
+        "PATH",
+        "TEMP",
+        "TMP",
+        "COMSPEC",
+        "USERPROFILE",
+        "LOCALAPPDATA",
+        "APPDATA",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
+    }
+    command
+        .env("CODEX_HOME", profile)
+        .env("CODEX_SQLITE_HOME", profile)
+        .env("TOKIO_WORKER_THREADS", "2");
+    command
 }
 
 struct Rpc {
@@ -109,31 +333,9 @@ impl Drop for Rpc {
 
 impl Rpc {
     fn start(executable: &Path, profile: &Path, project: &Path) -> Self {
-        let mut command = Command::new(executable);
-        command.arg("app-server").current_dir(project).env_clear();
-        // Preserve only OS process-launch inputs. No inherited API keys, tokens,
-        // proxy credentials or real Codex profile are passed to this fixture.
-        for key in [
-            "SystemRoot",
-            "WINDIR",
-            "PATH",
-            "TEMP",
-            "TMP",
-            "COMSPEC",
-            "USERPROFILE",
-            "LOCALAPPDATA",
-            "APPDATA",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        // Use the vendor's documented child-process profile setting for its
-        // intended purpose; do not change the parent workspace environment.
+        let mut command = vendor_command(executable, profile, project);
         command
-            .env("CODEX_HOME", profile)
-            .env("CODEX_SQLITE_HOME", profile)
-            .env("TOKIO_WORKER_THREADS", "2")
+            .arg("app-server")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

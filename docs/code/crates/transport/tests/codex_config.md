@@ -1,7 +1,7 @@
 # Checking configuration against a real vendor runtime
 
 ## Why this fixture exists
-A JSON fixture can prove what our code generates while missing a vendor schema change. This test starts the pinned Windows Codex app-server and asks it which hooks it discovers after AgentBell installs a disposable configuration. It then rolls the installation back and requires the hooks to disappear. It does not start an agent thread, call a model, trust hooks or execute a task.
+A JSON fixture can prove what our code generates while missing a vendor schema change. This test starts the pinned Windows Codex app-server and asks it which hooks it discovers after AgentBell installs a disposable configuration. It then rolls the installation back and requires the hooks to disappear. The configuration-only test does not start an agent thread, call a model, trust hooks or execute a task. A separate lifecycle test uses the actual vendor runtime with a fixed local response, as described below.
 
 Learn Rust integration tests, child processes, JSON-RPC IDs, bounded channels and the installation-plan/transaction guides first. An independent toy exercise is a child process that reads one JSON request and returns the same ID with a fixed result.
 
@@ -13,7 +13,7 @@ The broader evolution from fixture-only tests to executable contract tests motiv
 ## Walkthrough
 `Fixture` owns a randomly named temporary root and removes it on drop. The main test requires an explicit executable path and exact version 0.172.0. It creates separate disposable profile and project directories, enables only the vendor hook feature and disables analytics. The actual built AgentBell bridge is copied into that fixture. Its path still obeys the planner's conservative ASCII/no-space token contract.
 
-`InstallPlan` generates all five Codex event definitions. `Transaction` prepares protected artifacts and explicitly commits to the fixture profile's hooks.json. A real app-server must report exactly one handler for each event, with the exact bridge command, three-second timeout, enabled non-managed status and **untrusted** trust status. The fixture never bypasses or modifies vendor hook trust. Metadata names are checked against the pinned vendor JSON schema.
+`InstallPlan` generates all five Codex event definitions. `Transaction` prepares protected artifacts and explicitly commits to the fixture profile's hooks.json. A real app-server must report exactly one handler for each event, with the exact bridge command, three-second timeout, enabled non-managed status and **untrusted** trust status. The configuration-only fixture never bypasses or modifies vendor hook trust. Metadata names are checked against the pinned vendor JSON schema.
 
 Dropping the first RPC owner kills and waits for its app-server before rollback. The transaction restores the originally absent hooks.json. A newly launched app-server must then discover no hooks, establishing reload behavior rather than relying on a stale process cache.
 
@@ -24,7 +24,7 @@ A reader thread bounds each JSON line to one MiB and sends parsed messages throu
 ## Trade-offs and production concerns
 Using a mock config loader would be faster but could preserve the same mistaken schema assumption as our code. Downloading latest would introduce silent compatibility drift. CI instead pins both release version and SHA-256 of the official archive, checks the digest before extraction/execution and verifies the binary version. This identifies the tested artifact; it is not an independent binary audit or code-signing guarantee.
 
-The fixture is ignored in ordinary tests and explicitly selected by CI after native security tests pass. It uses no user configuration, credentials, model endpoint or approval response. The five-hook discovery check does not prove those hooks fire in every client or that a running agent's events reach SQLite. Real event, desktop/IDE and interactive trust acceptance remain separate.
+The fixture is ignored in ordinary tests and explicitly selected by CI after native security tests pass. It uses no real user configuration, real model credential or tool-approval response. The five-hook discovery check does not prove those hooks fire in every client or that a running agent's events reach SQLite. Real event, desktop/IDE and interactive trust acceptance remain separate.
 
 ## Testing and diagnosis
 Run the explicit ignored test with `AGENTBELL_CODEX_EXE` pointing to the verified Windows release. Cross-target clippy only type-checks it on Linux. A missing executable, digest/version mismatch, schema error, unexpected RPC request, timeout or changed trust state fails the test. Do not turn any of those into a skip. Avoid dumping full RPC messages to diagnose failures; they may later contain fields beyond this fixture's synthetic data.
@@ -34,3 +34,13 @@ Predict which assertion catches a renamed vendor event. Build a small child-proc
 
 ## References
 Reviewed 2026-12-01: [Codex hook documentation](https://learn.chatgpt.com/docs/hooks), configuration discovery and exact-definition trust; [0.172.0 hooks/list schema](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server-protocol/schema/json/v2/HooksListResponse.json), event and metadata field names; [vendor hooks/list tests](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/tests/suite/v2/hooks_list.rs), the initialized app-server flow; [official release](https://github.com/openai/codex/releases/tag/rust-v0.172.0), archive identity. Suggested unchecked reading: Rust std::process and sync_channel references for child ownership and backpressure.
+
+
+## Real lifecycle fixture
+`Installation` now shares the disposable profile/project, copied bridge, random instance and committed transaction between the two tests. `pinned_executable` checks the exact vendor version for each independently selected test. `vendor_command` supplies only OS launch inputs and the child-specific temporary profile settings. `VendorProcess` kills/waits on every exit path; run_vendor imposes a thirty-second process deadline and moves blocking waits off the listener runtime.
+
+The lifecycle test creates a synthetic protected root, starts the actual AgentBell listener and baselines the durable notification cursor. Its first real CLI run leaves all hooks untrusted and must produce no AgentBell sessions. The test then lists the definitions, checks their exact fixture source path, commands, timeout and unmanaged/untrusted status, and records only those current hashes through the vendor's normal config/batchWrite API in the disposable profile. No trust-bypass flag, unknown hook, tool approval or production profile is involved.
+
+The second CLI run consumes a fixed loopback SSE response and must create exactly one Codex CLI session ending at journal sequence four, with one stop aggregate and no input/error aggregates. The four observations are the actual vendor's SessionStart, UserPromptSubmit, Stop and SessionEnd lifecycle. The test rolls back hooks.json and performs a third CLI run; the journal must remain unchanged. It drains/shuts down the listener, verifies the synthetic private prompt marker is absent from the journal, checks exactly three local response requests, revokes the synthetic root and removes the fixture directory.
+
+This is real CLI/bridge/OS IPC/SQLite runtime coverage with deterministic model responses. It is not a live external-model test, PermissionRequest execution test, desktop/IDE capability claim or independent security audit. No production setting is enabled. The workflow selects both ignored tests serially using the pinned verified archive. See the model helper guide for request bounds and cleanup.
