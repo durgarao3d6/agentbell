@@ -209,7 +209,24 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
         // the disposable profile. No trust bypass or tool approval is requested.
         rpc.call("config/batchWrite", json!({"edits":[{"keyPath":"hooks.state","value":trusted,"mergeStrategy":"upsert"}],"reloadUserConfig":true}));
     }
+    {
+        let mut reloaded = Rpc::start(&executable, &installation.profile, &installation.project);
+        for hook in reloaded.list_hooks(&installation.project) {
+            assert_eq!(
+                hook["trustStatus"], "trusted",
+                "fixture trust must survive vendor restart"
+            );
+        }
+    }
+    assert!(
+        Integration::CodexCli.load(&installation.instance).is_ok(),
+        "fixture credential missing before vendor execution"
+    );
     run_vendor(&executable, &installation, &model.url).await;
+    assert!(
+        Integration::CodexCli.load(&installation.instance).is_ok(),
+        "fixture credential missing after vendor execution"
+    );
     assert_observed_session(&journal);
     installation.transaction.rollback().unwrap();
     run_vendor(&executable, &installation, &model.url).await;
@@ -275,9 +292,25 @@ async fn run_vendor(executable: &Path, installation: &Installation, url: &str) {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     tokio::task::spawn_blocking(move || {
         let mut process = VendorProcess(command.spawn().unwrap());
+        let diagnostic = process.0.stderr.take().unwrap();
+        let reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            diagnostic.take(65537).read_to_end(&mut bytes).unwrap();
+            assert!(bytes.len() <= 65536, "bounded vendor diagnostic");
+            let text = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+            // Only categories from this synthetic profile enter test output.
+            eprintln!(
+                "vendor fixture categories: trust_review={}, hook_error={}, command_missing={}",
+                text.contains("untrusted") || text.contains("review"),
+                text.contains("hook") && (text.contains("failed") || text.contains("error")),
+                text.contains("not recognized")
+                    || text.contains("not found")
+                    || text.contains("cannot find")
+            );
+        });
         let deadline = std::time::Instant::now() + Duration::from_secs(30);
         loop {
             if let Some(status) = process.0.try_wait().unwrap() {
@@ -285,6 +318,7 @@ async fn run_vendor(executable: &Path, installation: &Installation, url: &str) {
                     status.success(),
                     "vendor fixture execution failed: {status}"
                 );
+                reader.join().expect("vendor diagnostic worker");
                 break;
             }
             if std::time::Instant::now() >= deadline {
