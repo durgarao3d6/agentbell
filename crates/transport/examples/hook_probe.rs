@@ -38,11 +38,22 @@ fn probe() {
         return;
     }
     let mut input = Vec::new();
-    if let Err(error) = std::io::stdin()
-        .lock()
-        .take((MAX_PAYLOAD_BYTES + 1) as u64)
-        .read_to_end(&mut input)
-    {
+    let stdin = std::io::stdin();
+    let mut bounded = stdin.lock().take((MAX_PAYLOAD_BYTES + 1) as u64);
+    let mut prefix = [0];
+    match bounded.read(&mut prefix) {
+        Ok(count) => {
+            report(
+                serde_json::json!({"phase":"prefix","length":count,"object":count == 1 && prefix[0] == b'{'}),
+            );
+            input.extend_from_slice(&prefix[..count]);
+        }
+        Err(error) => {
+            report(serde_json::json!({"phase":"stdin_error","os":error.raw_os_error()}));
+            return;
+        }
+    }
+    if let Err(error) = bounded.read_to_end(&mut input) {
         report(serde_json::json!({"phase":"stdin_error","os":error.raw_os_error()}));
         return;
     }

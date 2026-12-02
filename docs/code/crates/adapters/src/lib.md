@@ -20,7 +20,7 @@ GoF, Design Patterns (Adapter); https://alistair.cockburn.us/hexagonal-architect
 
 ## Current implementation
 
-codex_cli_request reads through a Take adapter capped at one byte above the payload limit and reuses the Codex normalizer for configured CLI hooks. It returns None for ignored events and serializes only the validated session ID, configured hook and caller-selected delivery ID. Keep the same generated delivery ID across retries. The test checks minimal JSON, hook mismatch and oversized streams. Run cargo test -p agentbell-adapters --locked. Exercise: implement an independent reader that distinguishes an exactly full payload from an oversized stream.
+codex_cli_request reads one complete JSON object through a Take adapter capped at the payload limit and reuses the Codex normalizer for configured CLI hooks. It returns None for ignored events and serializes only the validated session ID, configured hook and caller-selected delivery ID. Keep the same generated delivery ID across retries. The test checks minimal JSON, hook mismatch and oversized streams. Run cargo test -p agentbell-adapters --locked. Exercise: implement an independent reader that distinguishes an exactly full payload from an oversized stream.
 
 ## Current implementation
 
@@ -40,3 +40,11 @@ Discarding unknown payload fields supports compatible vendor extensions. Editing
 Explain each supported event without claiming task success. Implement a normalizer independently, justify its input limits, and distinguish a documentation-based configuration preview from a verified live integration.
 
 Formatting baseline: this file follows standard rustfmt layout. Run `cargo fmt --all -- --check` for workspace files or `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check` for the separate shell. This formatting-only update changes no behavior; functional assertions remain in the existing tests.
+
+
+## One-object stream framing
+The native vendor fixture exposed a lifecycle mismatch: a launcher can keep stdin's writer alive until the observer exits. Reading to EOF waits for that writer, while the vendor waits for the observer. The hook protocol supplies one JSON object, so `read_hook_object` now finishes at that object's closing delimiter. It first consumes only JSON whitespace and requires an opening brace, then uses Serde's RawValue decoder to parse exactly one complete value. The prefix is replayed into the decoder without increasing the underlying byte budget. Leading whitespace counts toward the 256 KiB limit; incomplete, malformed, scalar and array roots fail. Normalization still validates the complete captured object and produces only minimal metadata.
+
+The decoder intentionally does not call `end()`: a trailing byte or second value is outside the one-event frame and is neither consumed nor ingested. This is a framing contract, not validation of the entire lifetime of stdin. Strict `normalize` on already-delimited slices still rejects trailing garbage. Waiting for EOF or attempting to validate future bytes would reintroduce the deadlock. The executable's outer deadline still bounds a writer that never completes its first object. No payload byte is executed or logged.
+
+Regression tests use a fragmented reader that returns WouldBlock if code asks for bytes after the object, verify a second object remains unread, and exercise escaped delimiters, exact size including whitespace, overflow and incomplete/invalid roots. Windows shell tests keep their writer open until the real observer exits, then verify the journal. Explain why a one-object frame can be complete while its stream remains open; implement a length-framed alternative and compare the required changes at the vendor boundary. RawValue avoids a handwritten JSON delimiter parser; unlike parsing an unrestricted Value first, the bounded reader limits allocation before normalization.

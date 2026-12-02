@@ -110,11 +110,11 @@ fn hook_request(
     hook: &str,
     delivery: &Id,
 ) -> io::Result<Option<Vec<u8>>> {
-    let mut payload = Vec::new();
-    input
-        .take((MAX_PAYLOAD_BYTES + 1) as u64)
-        .read_to_end(&mut payload)?;
-    let observation = normalize(agent, source, hook, &payload)
+    // A hook is one JSON object, not an EOF-delimited stream. Some Windows
+    // launchers retain a writer until the observer exits, so waiting for EOF
+    // deadlocks even when the entire event has already arrived.
+    let payload = read_hook_object(input)?;
+    let observation = normalize(agent, source, hook, payload.get().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid hook payload"))?;
     let Some(observation) = observation else {
         return Ok(None);
@@ -132,9 +132,75 @@ fn hook_request(
     }))?))
 }
 
+fn read_hook_object(input: impl Read) -> io::Result<Box<serde_json::value::RawValue>> {
+    // Count leading whitespace as well as JSON against the input limit.
+    let mut bounded = input.take(MAX_PAYLOAD_BYTES as u64);
+    let mut byte = [0];
+    loop {
+        bounded.read_exact(&mut byte)?;
+        match byte[0] {
+            b' ' | b'\n' | b'\r' | b'\t' => continue,
+            b'{' => break,
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "expected hook object",
+                ))
+            }
+        }
+    }
+    let reader = b"{".as_slice().chain(bounded);
+    let mut decoder = serde_json::Deserializer::from_reader(reader);
+    // Deliberately do not call end(): bytes after this complete object are
+    // outside this one-event frame and must never produce another event.
+    Box::<serde_json::value::RawValue>::deserialize(&mut decoder)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid hook object"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hook_object_does_not_wait_for_eof_or_consume_a_second_event() {
+        struct OpenWriter<'a>(&'a [u8]);
+        impl Read for OpenWriter<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                if self.0.is_empty() {
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                // Fragment every byte, including escaped quotes/braces.
+                self.0.read(&mut buffer[..1])
+            }
+        }
+        let input = br#" {"session_id":"s1","hook_event_name":"Stop","prompt":"}\"{"}"#;
+        let delivery = Id::parse("framed-event").unwrap();
+        assert!(codex_cli_request(OpenWriter(input), "Stop", &delivery)
+            .unwrap()
+            .is_some());
+        let mut stream = br#"{"conversationId":"first"}{"conversationId":"second"}"#.as_slice();
+        let request = antigravity_request(&mut stream, Source::Cli, "Stop", &delivery)
+            .unwrap()
+            .unwrap();
+        assert!(String::from_utf8(request).unwrap().contains("first"));
+        assert_eq!(stream, br#"{"conversationId":"second"}"#);
+    }
+
+    #[test]
+    fn framed_hook_limits_include_whitespace_and_reject_incomplete_objects() {
+        let delivery = Id::parse("bounded-event").unwrap();
+        let object = br#"{"session_id":"s1","hook_event_name":"Stop"}"#;
+        let mut exact = vec![b' '; MAX_PAYLOAD_BYTES - object.len()];
+        exact.extend_from_slice(object);
+        assert!(codex_cli_request(exact.as_slice(), "Stop", &delivery)
+            .unwrap()
+            .is_some());
+        exact.insert(0, b' ');
+        assert!(codex_cli_request(exact.as_slice(), "Stop", &delivery).is_err());
+        for malformed in [b"[]".as_slice(), b"1", b"{", br#"{"session_id":] }"#] {
+            assert!(codex_cli_request(malformed, "Stop", &delivery).is_err());
+        }
+    }
 
     #[test]
     fn antigravity_request_is_minimal_and_ignores_unmapped_hooks() {

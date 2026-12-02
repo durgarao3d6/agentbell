@@ -202,8 +202,13 @@ async fn planned_commands_deliver_through_windows_shells() {
                     .stderr(Stdio::piped())
                     .spawn()
                     .unwrap();
-                child.stdin.take().unwrap().write_all(input).unwrap();
-                child.wait_with_output().unwrap()
+                // Some vendor launchers retain stdin's writer until the hook
+                // exits. The observer must consume one object without EOF.
+                let mut writer = child.stdin.take().unwrap();
+                writer.write_all(input).unwrap();
+                let output = child.wait_with_output().unwrap();
+                drop(writer);
+                output
             });
             let output = tokio::time::timeout(Duration::from_secs(15), child)
                 .await
