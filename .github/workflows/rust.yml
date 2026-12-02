@@ -31,5 +31,8 @@ jobs:
           if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne 'c4292fc0414fc78682e733ff570ddec377922ebe1a29925a6d5bcc5aeff43ea0') { throw 'Codex release digest mismatch' }
           Expand-Archive -LiteralPath $archive -DestinationPath $fixture
           $env:AGENTBELL_CODEX_EXE = Join-Path $fixture 'codex-x86_64-pc-windows-msvc.exe'
+          cargo build -p agentbell-transport --example hook_probe --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:AGENTBELL_HOOK_PROBE_EXE = Join-Path $PWD 'target/debug/examples/hook_probe.exe'
           cargo test -p agentbell-transport --test codex_config --locked -- --ignored --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -259,6 +259,18 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
         .is_empty()
     {
         diagnose_runtime(&executable, &installation, &model.url).await;
+        eprintln!(
+            "diagnostic app-server sessions={}",
+            Store::open(&journal).unwrap().sessions().unwrap().len()
+        );
+        let probe = std::env::var_os("AGENTBELL_HOOK_PROBE_EXE").expect("fixture-only probe");
+        fs::copy(probe, &installation.bridge).unwrap();
+        run_vendor(&executable, &installation, &model.url).await;
+        let report = fs::read(installation._directory.0.join("hook-probe.jsonl"))
+            .expect("probe must be invoked");
+        assert!(report.len() <= 16 * 1024);
+        // The fixture-only probe emits static phases, counts, flags and OS codes.
+        eprintln!("probe: {}", String::from_utf8(report).unwrap());
         panic!("CLI hooks produced no journal observations; runtime diagnosis is not acceptance");
     }
     assert_observed_session(&journal);
