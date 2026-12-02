@@ -264,7 +264,24 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
             Store::open(&journal).unwrap().sessions().unwrap().len()
         );
         let probe = std::env::var_os("AGENTBELL_HOOK_PROBE_EXE").expect("fixture-only probe");
-        fs::copy(probe, &installation.bridge).unwrap();
+        let bridge = installation.bridge.clone();
+        tokio::task::spawn_blocking(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match fs::copy(&probe, &bridge) {
+                    Ok(_) => break,
+                    Err(error)
+                        if matches!(error.raw_os_error(), Some(32 | 33))
+                            && std::time::Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
+                    Err(error) => panic!("fixture probe replacement: {error}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
         run_vendor(&executable, &installation, &model.url).await;
         let mut report = Vec::new();
         fs::File::open(installation._directory.0.join("hook-probe.jsonl"))

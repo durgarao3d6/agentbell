@@ -60,3 +60,5 @@ If the CLI produces no observations, a failure-only diagnostic starts a vendor a
 After a missing-event failure, the fixture may replace only its disposable copied executable with the explicitly built hook_probe example and run the vendor once more. The report contains static phase names, counts, encoding flags and OS error numbers, capped at sixteen KiB by the reader. No raw input is saved. The original failed acceptance remains a failure regardless of probe results; the production observer remains silent and unchanged.
 
 The phase-report reader takes at most sixteen KiB plus one before allocating the complete report; the size assertion rejects overflow. The limit therefore applies during reading, not only after reading the whole file.
+
+A vendor may still be retiring a hook child when its app-server exits. Failure-only replacement of the disposable bridge retries Windows sharing/lock violations for at most five seconds on a blocking worker, leaving the listener runtime free to drain. Other errors fail immediately. This is diagnostic cleanup, not an acceptance delay or a production executable-update policy.
