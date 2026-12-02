@@ -73,6 +73,9 @@ impl Drop for Model {
 }
 
 fn respond(mut stream: TcpStream) {
+    // Windows accepted sockets inherit the listener's nonblocking setting.
+    // This worker uses bounded blocking I/O, so set its mode explicitly.
+    stream.set_nonblocking(false).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
         .unwrap();
@@ -140,4 +143,36 @@ fn respond(mut stream: TcpStream) {
         .collect();
     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
     stream.flush().unwrap();
+}
+
+#[test]
+fn accepted_socket_waits_for_delayed_request_headers() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let (stream, _) = listener.accept().unwrap();
+    let (done, completion) = std::sync::mpsc::channel();
+    let worker = thread::spawn(move || {
+        let result = std::panic::catch_unwind(|| respond(stream));
+        done.send(result.is_ok()).unwrap();
+    });
+    assert!(
+        matches!(
+            completion.recv_timeout(Duration::from_millis(100)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ),
+        "accepted socket must wait for request data"
+    );
+    client
+        .write_all(b"POST /v1/responses HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")
+        .unwrap();
+    let mut response = Vec::new();
+    client.take(8193).read_to_end(&mut response).unwrap();
+    assert!(response.len() <= 8192);
+    assert!(response.starts_with(b"HTTP/1.1 200 OK\r\n"));
+    assert!(completion.recv_timeout(Duration::from_secs(3)).unwrap());
+    worker.join().unwrap();
 }

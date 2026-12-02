@@ -266,8 +266,12 @@ async fn real_codex_events_reach_sqlite_only_after_fixture_trust_and_stop_after_
         let probe = std::env::var_os("AGENTBELL_HOOK_PROBE_EXE").expect("fixture-only probe");
         fs::copy(probe, &installation.bridge).unwrap();
         run_vendor(&executable, &installation, &model.url).await;
-        let report = fs::read(installation._directory.0.join("hook-probe.jsonl"))
-            .expect("probe must be invoked");
+        let mut report = Vec::new();
+        fs::File::open(installation._directory.0.join("hook-probe.jsonl"))
+            .expect("probe must be invoked")
+            .take(16 * 1024 + 1)
+            .read_to_end(&mut report)
+            .unwrap();
         assert!(report.len() <= 16 * 1024);
         // The fixture-only probe emits static phases, counts, flags and OS codes.
         eprintln!("probe: {}", String::from_utf8(report).unwrap());
