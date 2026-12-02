@@ -15,3 +15,5 @@ References: the matching agentbell-hook and adapter guides explain the actual pr
 The diagnostic additionally reports whether the first input byte arrived and whether it was an object opener, without reporting that byte. Its diagnostic read-to-EOF deliberately remains separate from the production one-object framing fix, so a prefix followed by no completed input distinguishes retained-writer EOF waits from absence of stdin data. The single Take budget includes the prefix.
 
 The started phase now includes only the Windows standard-input file type (unknown, disk, character device or pipe), never the handle value. A narrowly scoped unsafe GetFileType call borrows the standard handle without mutation or ownership transfer. This distinguishes missing pipe forwarding from parser behavior; it is confined to the diagnostic example, not the production bridge. Suggested API reference: Microsoft GetFileType documentation (not independently verified in this edit).
+
+The probe follows the workspace rustfmt gate, including the explicitly scoped unsafe query block.
