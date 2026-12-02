@@ -33,7 +33,7 @@ fn probe() {
     use agentbell_transport::{keys::nonce, windows, windows_credentials::Integration};
     use std::io::Read;
     let args: Vec<_> = std::env::args().skip(1).collect();
-    report(serde_json::json!({"phase":"started","args":args.len()}));
+    report(serde_json::json!({"phase":"started","args":args.len(),"stdin_type":stdin_type()}));
     if args.len() != 3 || args[0] != "codex-cli" {
         return;
     }
@@ -102,4 +102,13 @@ fn probe() {
             Err(_) => report(serde_json::json!({"phase":"timeout"})),
         }
     });
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn stdin_type() -> u32 {
+    use std::os::windows::io::AsRawHandle;
+    // Borrow the process's standard handle only to query its OS type. No
+    // ownership transfer, mutation, buffer access or raw handle logging.
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetFileType(std::io::stdin().as_raw_handle()) }
 }
